@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
 # Delete everything deploy.sh created. Usage: ./deploy/teardown.sh [--yes]
+# Exit code 1 and a FAILED line for everything that could not be deleted.
 set -uo pipefail
 
 APP_NAME="${APP_NAME:-computeguard-predict}"
+# Region: AWS_REGION, else AWS_DEFAULT_REGION, else the Region of the AWS CLI profile, else us-east-1.
+export AWS_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-$(aws configure get region 2>/dev/null || true)}}"
 export AWS_REGION="${AWS_REGION:-us-east-1}"
 export AWS_PAGER=""
 ROLE_NAME="$APP_NAME-lambda"
@@ -19,12 +22,34 @@ if [ "${1:-}" != "--yes" ]; then
   [ "$answer" = "$APP_NAME" ] || { echo "cancelled"; exit 1; }
 fi
 
-run() { echo "+ $*"; "$@" >/dev/null 2>&1 || echo "  (nothing to delete)"; }
+failed=0
+missing=0
+run() {  # "not found" means there is nothing to delete; any other error is reported
+  echo "+ $*"
+  local out
+  if out="$("$@" 2>&1)"; then return 0; fi
+  case "$out" in
+    *ResourceNotFoundException*|*NoSuchEntity*|*RepositoryNotFoundException*)
+      echo "  (nothing to delete)"; missing=$((missing + 1)) ;;
+    *) echo "  FAILED: $out" >&2; failed=1 ;;
+  esac
+}
 run aws lambda delete-function-url-config --function-name "$APP_NAME"
 run aws lambda delete-function --function-name "$APP_NAME"
 run aws logs delete-log-group --log-group-name "$LOG_GROUP"
+run aws ecr delete-repository --repository-name "$APP_NAME" --force
+missing_in_region=$missing   # the four calls above look in $AWS_REGION only; IAM (below) is global
 run aws iam detach-role-policy --role-name "$ROLE_NAME" \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 run aws iam delete-role --role-name "$ROLE_NAME"
-run aws ecr delete-repository --repository-name "$APP_NAME" --force
+if [ "$missing_in_region" -eq 4 ]; then
+  echo "NOTE: no function, URL, log group or ECR repository of '$APP_NAME' exists in"
+  echo "      account $ACCOUNT_ID, region $AWS_REGION."
+  echo "      If deploy.sh ran with another Region, profile or APP_NAME, they still exist there:"
+  echo "      run this script again with the same settings, for example AWS_REGION=<that region> $0"
+fi
+if [ "$failed" -ne 0 ]; then
+  echo "NOT everything was deleted: see the FAILED lines above" >&2
+  exit 1
+fi
 echo "done"

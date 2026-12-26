@@ -1,0 +1,5 @@
+# Shell scripts must keep LF line endings, also when the repository is cloned on Windows:
+# they are run with bash (WSL, Git Bash for the smoke test) and on the Linux CI runner.
+*.sh text eol=lf
+# The trained model is binary: never convert line endings in it.
+model/model.bin binary

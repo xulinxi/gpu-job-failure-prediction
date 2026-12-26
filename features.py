@@ -56,9 +56,9 @@ DAY = 24 * HOUR
 #   * successful job  -> at its recorded end_time
 #   * failed job      -> at its recorded end_time when there is one (10% of failed jobs),
 #                        otherwise FAIL_LAG_S seconds after submission.
-# 3 hours is about the 90th percentile of the time-to-failure of the failed jobs that do
-# have an end time (median 220 s, p90 8,131 s). The notebook checks how sensitive the
-# model is to this choice.
+# 3 hours is a round value above the 90th percentile of the time-to-failure of the failed
+# jobs that do have an end time (median 220 s, p90 8,131 s = 2.3 hours). The notebook checks
+# how sensitive the model is to this choice.
 FAIL_LAG_S = 3 * HOUR
 
 # Smoothed failure rate = (failures + PRIOR_STRENGTH * PRIOR_FAIL_RATE) / (n + PRIOR_STRENGTH).
@@ -241,11 +241,18 @@ def build_job_table(raw: dict[str, pd.DataFrame], fail_lag_s: float = FAIL_LAG_S
 
 
 def outcome_known_at(start_time, end_time, failed, fail_lag_s: float = FAIL_LAG_S) -> pd.Series:
-    """Time at which the outcome of each job became observable (NaN = never)."""
+    """Time at which the outcome of each job became observable (NaN = never).
+
+    An outcome is never treated as known before the job was submitted: a record whose end
+    time lies before its start time would otherwise let a job see its own label. The trace
+    has no such record, the guard keeps it that way for other data.
+    """
     start_time, end_time, failed = (pd.Series(x).astype(float) for x in (start_time, end_time, failed))
     known = end_time.copy()
     no_end_failed = (failed == 1.0) & end_time.isna()
     known[no_end_failed] = start_time[no_end_failed] + fail_lag_s
+    ends_before_start = known < start_time
+    known[ends_before_start] = start_time[ends_before_start]
     known[failed.isna()] = np.nan
     return known
 
@@ -476,6 +483,9 @@ def features_for_request(tasks: list[dict], gpu_type_spec: str | None, workload:
     ``tasks`` uses the trace's units: task_name, inst_num, plan_cpu (100 = 1 core),
     plan_mem (GB), plan_gpu (100 = 1 GPU). ``history`` holds any of the HISTORY_NUMERIC
     values; missing ones fall back to ``default_history()``.
+
+    The history is brought to the encoding used in training: when the newest known outcome
+    is 7 days old or older, ``*_hours_since_known`` is 168 and ``*_last_failed`` is the prior.
     """
     task_df = pd.DataFrame(tasks)
     for col in ["task_name", "inst_num", "plan_cpu", "plan_mem", "plan_gpu"]:
@@ -486,6 +496,11 @@ def features_for_request(tasks: list[dict], gpu_type_spec: str | None, workload:
     row["gpu_type_spec"] = gpu_type_spec or "none"
     row["workload"] = workload or "none"
     merged = {**default_history(), **{k: v for k, v in history.items() if k in HISTORY_NUMERIC}}
+    longest_h = LONG_WINDOW_S / HOUR
+    for entity in ("user", "group"):
+        if merged[f"{entity}_hours_since_known"] >= longest_h:  # nothing known in the last 7 days
+            merged[f"{entity}_hours_since_known"] = longest_h
+            merged[f"{entity}_last_failed"] = PRIOR_FAIL_RATE
     for col in HISTORY_NUMERIC:
         row[col] = float(merged[col])
     return make_feature_frame(row)

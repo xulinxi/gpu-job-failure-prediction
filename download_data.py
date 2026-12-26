@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import shutil
 import sys
 import tarfile
@@ -65,13 +66,15 @@ def _fetch(url: str, target: Path, mode: str = "wb") -> None:
         shutil.copyfileobj(response, out, length=1 << 20)
 
 
-def _download_archive(name: str, archive: Path) -> None:
+def _download_archive(name: str, archive: Path, archive_hash: str) -> None:
     """Try the official bucket first, then the split-file mirror on GitHub."""
     try:
         print(f"  downloading {name}.tar.gz from the official bucket ...", flush=True)
         _fetch(PRIMARY_URL.format(name=name), archive)
-        return
-    except (urllib.error.URLError, TimeoutError, OSError) as error:
+        if sha256(archive) == archive_hash:
+            return
+        print("  official bucket returned an incomplete file; trying the GitHub mirror ...", flush=True)
+    except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as error:
         print(f"  official bucket failed ({error}); trying the GitHub mirror ...", flush=True)
 
     archive.unlink(missing_ok=True)
@@ -93,9 +96,9 @@ def ensure_table(name: str, data_dir: Path) -> Path:
     data_dir.mkdir(parents=True, exist_ok=True)
     archive = data_dir / f"{name}.tar.gz"
     if not (archive.exists() and sha256(archive) == archive_hash):
-        _download_archive(name, archive)
+        _download_archive(name, archive, archive_hash)
     if sha256(archive) != archive_hash:
-        raise RuntimeError(f"Checksum mismatch for {archive}. Delete it and run again.")
+        raise RuntimeError(f"Checksum mismatch for {archive} after trying both sources. Run the script again.")
 
     # Extract only the expected member, never trusting paths stored in the archive.
     with tarfile.open(archive, "r:gz") as tar:

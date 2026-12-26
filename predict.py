@@ -9,21 +9,25 @@ pipeline, the decision threshold and a snapshot of the recent history of every u
 group that was active at the end of the trace.
 
 A request describes the job as it is submitted (who submits it, which tasks, how much CPU,
-memory and GPU). The history features come from, in this order:
+memory and GPU). The request features are computed with the same code as in training
+(features.py). The history features are NOT computed here: they come from, in this order:
   1. the optional "history" object of the request (for a platform that keeps its own counters),
   2. the snapshot, if the user / group is known,
   3. neutral defaults for a user / group the service has never seen.
-The request features are computed with the same code as in training (features.py).
+The answer says which source was used (history_source) and which categorical inputs the model
+has never seen (unknown_inputs).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import pickle
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Body, FastAPI
+from fastapi import Body, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import features as F
@@ -37,8 +41,33 @@ PIPELINE = ARTIFACT["pipeline"]
 THRESHOLD: float = ARTIFACT["threshold"]
 HISTORY: dict = ARTIFACT["history"]
 METADATA: dict = ARTIFACT["metadata"]
-USER_HISTORY_FEATURES = [name for name in F.HISTORY_NUMERIC if name.startswith("user_")]
-GROUP_HISTORY_FEATURES = [name for name in F.HISTORY_NUMERIC if name.startswith("group_")]
+HISTORY_FEATURES = {entity: [name for name in F.HISTORY_NUMERIC if name.startswith(f"{entity}_")]
+                    for entity in ("user", "group")}
+# Counters over nested time windows: the shorter window can never hold more than the longer one.
+NESTED_COUNTERS = [("user_sub_1h", "user_sub_1d"), ("user_sub_1d", "user_sub_7d"), ("user_known_1d", "user_known_7d")]
+MAX_COUNT = 10_000_000  # sanity cap only: counts far above the trace's (tens of thousands a week) are still extrapolated
+MAX_ERRORS_SHOWN = 20   # a 422 answer lists at most this many problems ...
+MAX_NAME_SHOWN = 64     # ... and at most this many characters of a field name that the caller made up
+
+
+def _fitted_categories() -> dict[str, list[str]]:
+    """The values of each categorical feature that the saved encoder was fitted on."""
+    for name, encoder, columns in PIPELINE.steps[0][1].transformers_:
+        if name == "cat":
+            return {column: [str(c) for c in categories]
+                    for column, categories in zip(columns, encoder.categories_)}
+    raise RuntimeError("the saved pipeline has no categorical encoder")
+
+
+FITTED_CATEGORIES = _fitted_categories()
+# Lower-cased spelling -> spelling the model was trained on ("t4" -> "T4", "pytorchworker" -> "PyTorchWorker").
+KNOWN_SPELLING = {
+    "role": {part.casefold(): part for signature in FITTED_CATEGORIES["roles"] for part in signature.split("+")},
+    "gpu_type_spec": {c.casefold(): c for c in FITTED_CATEGORIES["gpu_type_spec"]},
+    "workload": {c.casefold(): c for c in FITTED_CATEGORIES["workload"]},
+}
+KNOWN_GPU_MODELS = sorted(c for c in FITTED_CATEGORIES["gpu_type_spec"] if c != "none")
+KNOWN_WORKLOADS = sorted(c for c in FITTED_CATEGORIES["workload"] if c != "none")
 
 
 class Task(BaseModel):
@@ -46,11 +75,21 @@ class Task(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    role: str = Field(min_length=1, max_length=64, description="Task role, e.g. worker, ps, tensorflow, PyTorchWorker")
+    role: str = Field(min_length=1, max_length=64,
+                      description="Task role, e.g. worker, ps, tensorflow, PyTorchWorker (upper or lower case). "
+                                  "One task per role.")
     instances: int = Field(1, ge=1, le=100_000, description="Number of instances of this task")
-    cpu_cores: float = Field(ge=0, le=1_000, description="CPU cores per instance")
-    memory_gb: float = Field(ge=0, le=10_000, description="Memory per instance, GB")
-    gpus: float = Field(0, ge=0, le=64, description="GPUs per instance; fractions mean a shared GPU (0.5 = half)")
+    cpu_cores: float = Field(ge=0, le=1_000, allow_inf_nan=False, description="CPU cores per instance")
+    memory_gb: float = Field(ge=0, le=10_000, allow_inf_nan=False, description="Memory per instance, GB")
+    gpus: float = Field(0, ge=0, le=64, allow_inf_nan=False,
+                        description="GPUs per instance; fractions mean a shared GPU (0.5 = half)")
+
+    @field_validator("role")
+    @classmethod
+    def one_role_per_task(cls, value: str) -> str:
+        if "+" in value:
+            raise ValueError("a role name cannot contain '+'; send one task per role (ps and worker, not ps+worker)")
+        return value
 
 
 class JobRequest(BaseModel):
@@ -61,10 +100,22 @@ class JobRequest(BaseModel):
     user: str | None = Field(None, max_length=128, description="User id (hash from the trace). Unknown users are fine.")
     group: str | None = Field(None, max_length=128, description="Job group id: repeats of the same job share it.")
     tasks: list[Task] = Field(min_length=1, max_length=32)
-    gpu_type_spec: str | None = Field(None, max_length=32, description="GPU model the user asked for, e.g. T4, V100")
-    workload: str | None = Field(None, max_length=32, description="Workload tag, e.g. bert, ctr, nmt, resnet")
-    history: dict[str, float] | None = Field(
-        None, description="Optional: your own values for any of the history features; overrides the snapshot.")
+    gpu_type_spec: str | None = Field(
+        None, max_length=32,
+        description=f"GPU model the user asked for, if any: {', '.join(KNOWN_GPU_MODELS)} (upper or lower case)")
+    workload: str | None = Field(
+        None, max_length=32,
+        description=f"Workload tag, if known: {', '.join(KNOWN_WORKLOADS)} (upper or lower case)")
+    history: dict[str, Annotated[float, Field(ge=0, le=MAX_COUNT, allow_inf_nan=False)]] | None = Field(
+        None,
+        description="Optional: your own values for the history features (the failing_group example lists all 14 "
+                    "names). Send all nine user_* and / or all five group_* features; a feature that is left out "
+                    "comes from the snapshot or the defaults. Rates and *_last_failed lie between 0 and 1. "
+                    "*_hours_since_known of 168 or more means that no outcome became known in the last 7 days: "
+                    "*_last_failed is then ignored (for a user or group that is not in the snapshot the hours "
+                    "default to 168, so send both). Counters that contradict each other after the merge "
+                    "(user_sub_1h above user_sub_1d, user_sub_1d above user_sub_7d, user_known_1d above "
+                    "user_known_7d) are rejected with 422.")
 
     @field_validator("history")
     @classmethod
@@ -72,9 +123,9 @@ class JobRequest(BaseModel):
         if value:
             unknown = sorted(set(value) - set(F.HISTORY_NUMERIC))
             if unknown:
-                raise ValueError(f"unknown history features {unknown}; allowed: {F.HISTORY_NUMERIC}")
-            if any(v < 0 for v in value.values()):
-                raise ValueError("history values cannot be negative")
+                shown = [name[:MAX_NAME_SHOWN] for name in unknown[:5]]
+                more = f" and {len(unknown) - 5} more" if len(unknown) > 5 else ""
+                raise ValueError(f"unknown history features {shown}{more}; allowed: {F.HISTORY_NUMERIC}")
             shares = {k: v for k, v in value.items() if "fail_rate" in k or k.endswith("last_failed")}
             if any(v > 1 for v in shares.values()):
                 raise ValueError("failure rates and last_failed flags must be between 0 and 1")
@@ -84,9 +135,17 @@ class JobRequest(BaseModel):
 class Prediction(BaseModel):
     failure_probability: float = Field(description="Estimated probability that the job ends with status Failed")
     flagged: bool = Field(description="True if the probability is at or above the decision threshold")
-    risk_level: Literal["low", "elevated", "high"]
-    threshold: float = Field(description="Decision threshold (a missed failure costs 5 false alarms)")
-    history_source: dict[str, str] = Field(description="Where the user / group history came from")
+    risk_level: Literal["low", "elevated", "high"] = Field(
+        description="low: below the decision threshold; elevated: at or above it; high: at or above 0.5 as well")
+    threshold: float = Field(
+        description="Decision threshold stored with the model (derived in training: a missed failure costs 5 false alarms)")
+    history_source: dict[str, str] = Field(
+        description="Where the user / group history came from: 'request', 'snapshot', 'default (unknown user)' / "
+                    "'default (unknown group)', or 'request + snapshot' / 'request + default' when only some "
+                    "features were sent")
+    unknown_inputs: list[str] = Field(
+        description="Categorical inputs (roles, gpu_type_spec, workload) with a value the model never saw in "
+                    "training; they are scored the way the training pipeline scores unseen values")
 
 
 EXAMPLES = {
@@ -118,10 +177,11 @@ EXAMPLES = {
             "user": "team-b", "group": "hourly-eval",
             "tasks": [{"role": "PyTorchWorker", "instances": 4, "cpu_cores": 8, "memory_gb": 40, "gpus": 1}],
             "workload": "bert",
-            "history": {"user_sub_1d": 30, "user_sub_7d": 200, "user_known_1d": 30, "user_fail_rate_1d": 0.03,
-                        "user_known_7d": 200, "user_fail_rate_7d": 0.03, "user_last_failed": 0,
-                        "user_hours_since_known": 0.5, "group_sub_7d": 150, "group_known_7d": 150,
-                        "group_fail_rate_7d": 0.01, "group_last_failed": 0, "group_hours_since_known": 0.5},
+            "history": {"user_sub_1h": 0, "user_sub_1d": 30, "user_sub_7d": 200, "user_known_1d": 30,
+                        "user_fail_rate_1d": 0.03, "user_known_7d": 200, "user_fail_rate_7d": 0.03,
+                        "user_last_failed": 0, "user_hours_since_known": 0.5, "group_sub_7d": 150,
+                        "group_known_7d": 150, "group_fail_rate_7d": 0.01, "group_last_failed": 0,
+                        "group_hours_since_known": 0.5},
         },
     },
 }
@@ -132,6 +192,34 @@ app = FastAPI(
                 "Trained on the Alibaba PAI GPU cluster trace 2020.",
     version="1.0.0",
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, error: RequestValidationError) -> Response:
+    """HTTP 422 that names the problems (at most MAX_ERRORS_SHOWN) without repeating a rejected value.
+
+    FastAPI's default answer echoes the input. That cannot be written as JSON when the input is
+    NaN, Infinity or a string with broken Unicode, and the caller would get a 500 instead.
+    """
+    errors = error.errors()
+    detail = [{"type": e["type"], "loc": [p if isinstance(p, int) else str(p)[:MAX_NAME_SHOWN] for p in e["loc"]],
+               "msg": e["msg"]} for e in errors[:MAX_ERRORS_SHOWN]]
+    if len(errors) > MAX_ERRORS_SHOWN:
+        detail.append({"type": "more_errors", "loc": ["body"],
+                       "msg": f"{len(errors) - MAX_ERRORS_SHOWN} more errors are not shown"})
+    return Response(json.dumps({"detail": detail}, ensure_ascii=True), status_code=422, media_type="application/json")
+
+
+def known_spelling(kind: str, value: str | None) -> str | None:
+    """Spell a categorical input the way the model was trained on it ("t4" -> "T4").
+
+    Empty and "none" in any spelling mean "not specified". A value the model does not know is
+    returned unchanged, so that it is scored exactly as the training pipeline scores it.
+    """
+    text = (value or "").strip()
+    if not text or text.casefold() == "none":
+        return None
+    return KNOWN_SPELLING[kind].get(text.casefold(), text)
 
 
 def lookup_history(job: JobRequest) -> tuple[dict[str, float], dict[str, str]]:
@@ -146,25 +234,40 @@ def lookup_history(job: JobRequest) -> tuple[dict[str, float], dict[str, str]]:
         source["group"] = "snapshot"
     if job.history:
         history.update(job.history)
-        if any(name in job.history for name in USER_HISTORY_FEATURES):
-            source["user"] = "request"
-        if any(name in job.history for name in GROUP_HISTORY_FEATURES):
-            source["group"] = "request"
+        for entity, names in HISTORY_FEATURES.items():
+            sent = sum(name in job.history for name in names)
+            if sent == len(names):
+                source[entity] = "request"
+            elif sent:  # a partial set: say what filled the gaps
+                source[entity] = "request + " + ("snapshot" if source[entity] == "snapshot" else "default")
+    for shorter, longer in NESTED_COUNTERS:
+        if history[shorter] > history[longer]:
+            message = (f"{shorter} ({history[shorter]:.15g}) cannot be larger than {longer} ({history[longer]:.15g}); "
+                       "send the complete history of the user")
+            raise HTTPException(422, detail=[{"type": "inconsistent_history", "loc": ["body", "history"],
+                                              "msg": message}])
     return history, source
 
 
 def predict_job(job: JobRequest) -> Prediction:
     history, source = lookup_history(job)
     tasks = [  # the trace's units: plan_cpu and plan_gpu are percentages of one core / one GPU
-        {"task_name": t.role, "inst_num": t.instances, "plan_cpu": t.cpu_cores * 100.0,
-         "plan_mem": t.memory_gb, "plan_gpu": t.gpus * 100.0}
+        {"task_name": known_spelling("role", t.role) or t.role, "inst_num": t.instances,
+         "plan_cpu": t.cpu_cores * 100.0, "plan_mem": t.memory_gb, "plan_gpu": t.gpus * 100.0}
         for t in job.tasks
     ]
-    X = F.features_for_request(tasks, job.gpu_type_spec, job.workload, history)
+    roles = [task["task_name"] for task in tasks]
+    if len(set(roles)) < len(roles):  # the trace has one row per role; n_tasks would count the copies
+        raise HTTPException(422, detail=[{"type": "repeated_role", "loc": ["body", "tasks"],
+                                          "msg": "the same role is listed more than once; "
+                                                 "send one task per role and use 'instances' for its copies"}])
+    X = F.features_for_request(tasks, known_spelling("gpu_type_spec", job.gpu_type_spec),
+                               known_spelling("workload", job.workload), history)
+    unknown = [name for name in F.CATEGORICAL_FEATURES if X.loc[0, name] not in FITTED_CATEGORIES[name]]
     probability = float(PIPELINE.predict_proba(X)[0, 1])
     risk = "high" if probability >= max(HIGH_RISK, THRESHOLD) else "elevated" if probability >= THRESHOLD else "low"
     return Prediction(failure_probability=round(probability, 6), flagged=probability >= THRESHOLD,
-                      risk_level=risk, threshold=THRESHOLD, history_source=source)
+                      risk_level=risk, threshold=THRESHOLD, history_source=source, unknown_inputs=unknown)
 
 
 @app.get("/", summary="Service information")

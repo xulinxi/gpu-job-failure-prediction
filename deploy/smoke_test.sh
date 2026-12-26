@@ -1,23 +1,41 @@
 #!/usr/bin/env bash
-# Call a running instance of the service and check the answers.
+# Call a running instance of the service and check the answers: every call must return
+# HTTP 200, every prediction must contain a probability, and the two examples with a clear
+# history must be flagged / not flagged.
 # Usage: ./deploy/smoke_test.sh [base-url]        (default: http://localhost:9696)
 set -euo pipefail
 URL="${1:-http://localhost:9696}"
 URL="${URL%/}"
 
 echo "GET $URL/health"
-for attempt in 1 2 3 4 5 6; do   # the first call to a new deployment can take a few seconds
-  if curl --silent --show-error --fail --max-time 30 "$URL/health"; then echo; break; fi
-  [ "$attempt" -lt 6 ] || { echo "health check failed" >&2; exit 1; }
+for attempt in 1 2 3 4 5 6; do   # a service that was just started can need a few seconds
+  if curl --silent --fail --max-time 30 "$URL/health"; then echo; break; fi
+  if [ "$attempt" -eq 6 ]; then
+    curl --silent --show-error --fail --max-time 30 "$URL/health" || true   # show the reason
+    echo "health check failed" >&2
+    exit 1
+  fi
+  echo "  no answer yet, trying again in 5 seconds"
   sleep 5
 done
 
-predict() {  # $1 = description, $2 = JSON body
+predict() {  # $1 = description, $2 = JSON body, $3 = expected value of "flagged" (optional)
+  local body
   echo
   echo "POST $URL/predict   ($1)"
-  curl --silent --show-error --fail --max-time 30 -X POST "$URL/predict" \
-    -H "Content-Type: application/json" -d "$2"
-  echo
+  body="$(curl --silent --show-error --fail --max-time 30 -X POST "$URL/predict" \
+    -H "Content-Type: application/json" -d "$2")"
+  echo "$body"
+  case "$body" in
+    *'"failure_probability"'*) ;;
+    *) echo "unexpected answer: no failure_probability" >&2; exit 1 ;;
+  esac
+  if [ -n "${3:-}" ]; then
+    case "$body" in
+      *"\"flagged\":$3"*|*"\"flagged\": $3"*) ;;
+      *) echo "unexpected answer: expected flagged = $3" >&2; exit 1 ;;
+    esac
+  fi
 }
 
 predict "new user, nothing known" \
@@ -31,16 +49,19 @@ predict "job group whose recent runs failed" \
                 "user_fail_rate_1d": 0.7, "user_known_7d": 35, "user_fail_rate_7d": 0.45,
                 "user_last_failed": 1, "user_hours_since_known": 0.2, "group_sub_7d": 10,
                 "group_known_7d": 8, "group_fail_rate_7d": 0.8, "group_last_failed": 1,
-                "group_hours_since_known": 0.2}}'
+                "group_hours_since_known": 0.2}}' \
+  true
 
 predict "job group that has been succeeding" \
   '{"user": "team-b", "group": "hourly-eval",
     "tasks": [{"role": "PyTorchWorker", "instances": 4, "cpu_cores": 8, "memory_gb": 40, "gpus": 1}],
     "workload": "bert",
-    "history": {"user_sub_1d": 30, "user_sub_7d": 200, "user_known_1d": 30, "user_fail_rate_1d": 0.03,
-                "user_known_7d": 200, "user_fail_rate_7d": 0.03, "user_last_failed": 0,
-                "user_hours_since_known": 0.5, "group_sub_7d": 150, "group_known_7d": 150,
-                "group_fail_rate_7d": 0.01, "group_last_failed": 0, "group_hours_since_known": 0.5}}'
+    "history": {"user_sub_1h": 0, "user_sub_1d": 30, "user_sub_7d": 200, "user_known_1d": 30,
+                "user_fail_rate_1d": 0.03, "user_known_7d": 200, "user_fail_rate_7d": 0.03,
+                "user_last_failed": 0, "user_hours_since_known": 0.5, "group_sub_7d": 150,
+                "group_known_7d": 150, "group_fail_rate_7d": 0.01, "group_last_failed": 0,
+                "group_hours_since_known": 0.5}}' \
+  false
 
 echo
 echo "smoke test passed"

@@ -1,4 +1,5 @@
-# Runs on every push and pull request: unit tests, then a Docker build with a smoke test.
+# Runs on every push to main and on every pull request: unit tests, then a Docker build with
+# a smoke test of the running container.
 # The tests use the committed model file and example requests, so no data download is needed.
 name: CI
 
@@ -23,7 +24,7 @@ jobs:
       - name: Install the locked dependencies
         run: uv sync --frozen
       - name: Run the tests
-        run: uv run pytest
+        run: uv run --frozen pytest
 
   docker:
     name: Docker build and smoke test
@@ -35,6 +36,8 @@ jobs:
         run: docker build -t computeguard-predict .
       - name: Start the service and call it
         run: |
-          docker run --detach --rm --name service -p 9696:9696 computeguard-predict
+          docker run --detach --name service -p 9696:9696 computeguard-predict
           ./deploy/smoke_test.sh http://localhost:9696
-          docker stop service
+      - name: Container log
+        if: always()
+        run: docker logs service || true

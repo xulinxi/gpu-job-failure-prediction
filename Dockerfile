@@ -30,17 +30,20 @@ WORKDIR /app
 COPY pyproject.toml uv.lock .python-version ./
 RUN uv sync --frozen --no-dev --no-install-project --no-cache
 
-# Application code and the trained model (written by train.py).
+# Application code and the trained model (written by train.py). The chmod makes them readable
+# for the non-root user below, whatever their permissions are on the build machine.
 COPY features.py predict.py ./
 COPY model/model.bin ./model/model.bin
-RUN python -m compileall -q features.py predict.py
+RUN chmod 644 features.py predict.py model/model.bin && chmod 755 model \
+    && python -m compileall -q features.py predict.py
 
 # Do not run as root.
-RUN useradd --system --uid 10001 --no-create-home app
+RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app
 USER app
 
 EXPOSE 9696
 HEALTHCHECK --interval=30s --timeout=3s --start-period=10s \
-    CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9696/health', timeout=2)"]
+    CMD ["/app/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9696/health', timeout=2)"]
 
-CMD ["uvicorn", "predict:app", "--host", "0.0.0.0", "--port", "9696"]
+# Absolute path: the command must not depend on how the platform sets PATH.
+CMD ["/app/.venv/bin/uvicorn", "predict:app", "--host", "0.0.0.0", "--port", "9696"]
