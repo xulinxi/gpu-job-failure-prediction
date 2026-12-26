@@ -53,6 +53,7 @@ def test_documented_examples_give_the_documented_answers(name, probability, flag
     assert response.status_code == 200
     body = response.json()
     assert body["failure_probability"] == pytest.approx(probability, abs=1e-4)
+    assert body["failure_probability"] == round(body["failure_probability"], 6)     # six decimals, as documented
     assert (body["flagged"], body["risk_level"], body["unknown_inputs"]) == (flagged, risk, [])
     assert body["history_source"] == source
 

@@ -83,8 +83,10 @@ GPUs on about 1,800 machines, in July and August 2020. Three of its seven tables
 | `pai_task_table` | task of a job | requested CPU, memory, GPUs, number of instances, task role |
 | `pai_group_tag_table` | job | job group (repeats of the same job), requested GPU model, workload tag |
 
-The tables that describe what happened *after* submission (instances, machines, sensor metrics)
-are deliberately not used.
+The other four tables are deliberately not used. Three of them describe what happened *after*
+submission (instance launches, sensor metrics, machine metrics). The fourth lists the hardware of
+each machine; a job can only be joined to it through the machine it was placed on, which is not
+known at submission time.
 
 **Size.** 1,055,501 jobs from 1,433 users; the submission times span 69 days. The trace only
 fills up on day 6, and the history features look back 7 days, so days 0 to 12 are used as history
