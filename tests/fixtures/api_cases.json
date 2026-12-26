@@ -1,0 +1,1332 @@
+{
+ "parity": [
+  {
+   "request": {
+    "user": "2cbd33b08024",
+    "group": "4ac7f9c48a6913dfa81169f7d6a150fa",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 2,
+      "cpu_cores": 6.0,
+      "memory_gb": 20.0,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 500,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": "bert",
+    "history": {
+     "user_sub_1h": 1.0,
+     "user_sub_1d": 39.0,
+     "user_sub_7d": 248.0,
+     "user_known_1d": 40.0,
+     "user_fail_rate_1d": 0.17777777777777778,
+     "user_known_7d": 246.0,
+     "user_fail_rate_7d": 0.10756972111553785,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.5783333333333334,
+     "group_sub_7d": 12.0,
+     "group_known_7d": 10.0,
+     "group_fail_rate_7d": 0.6,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 6.7908333333333335
+    }
+   },
+   "expected_probability": 0.553977377413197
+  },
+  {
+   "request": {
+    "user": "0ed3eacdff35",
+    "group": "b800bc0771cb78dbe9e7ae6a821bc495",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 2,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     },
+     {
+      "role": "worker",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 118.0,
+     "user_sub_1d": 648.0,
+     "user_sub_7d": 4784.0,
+     "user_known_1d": 645.0,
+     "user_fail_rate_1d": 0.04923076923076923,
+     "user_known_7d": 4616.0,
+     "user_fail_rate_7d": 0.04695953256870807,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.0008333333333333334,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.07704955754906087
+  },
+  {
+   "request": {
+    "user": "b2c52019b2c6",
+    "group": "9f56c36ec92fa5ff66658514d10f0341",
+    "tasks": [
+     {
+      "role": "worker",
+      "instances": 50,
+      "cpu_cores": 6.0,
+      "memory_gb": 19.53125,
+      "gpus": 0.25
+     },
+     {
+      "role": "ps",
+      "instances": 5,
+      "cpu_cores": 6.0,
+      "memory_gb": 39.0625,
+      "gpus": 0.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 10.0,
+     "user_sub_1d": 204.0,
+     "user_sub_7d": 1633.0,
+     "user_known_1d": 196.0,
+     "user_fail_rate_1d": 0.19402985074626866,
+     "user_known_7d": 1607.0,
+     "user_fail_rate_7d": 0.05272952853598015,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.29777777777777775,
+     "group_sub_7d": 11.0,
+     "group_known_7d": 8.0,
+     "group_fail_rate_7d": 0.07692307692307693,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 27.56138888888889
+    }
+   },
+   "expected_probability": 0.058038218756787656
+  },
+  {
+   "request": {
+    "user": "b2c52019b2c6",
+    "group": "e497d68e1d5c6d2d97f47cc1f566f629",
+    "tasks": [
+     {
+      "role": "worker",
+      "instances": 50,
+      "cpu_cores": 6.0,
+      "memory_gb": 19.53125,
+      "gpus": 0.25
+     },
+     {
+      "role": "ps",
+      "instances": 5,
+      "cpu_cores": 6.0,
+      "memory_gb": 39.0625,
+      "gpus": 0.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 8.0,
+     "user_sub_1d": 269.0,
+     "user_sub_7d": 1217.0,
+     "user_known_1d": 275.0,
+     "user_fail_rate_1d": 0.06428571428571428,
+     "user_known_7d": 1181.0,
+     "user_fail_rate_7d": 0.04215851602023609,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.013055555555555556,
+     "group_sub_7d": 5.0,
+     "group_known_7d": 5.0,
+     "group_fail_rate_7d": 0.1,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 26.53361111111111
+    }
+   },
+   "expected_probability": 0.030739134056667682
+  },
+  {
+   "request": {
+    "user": "0c3b5520dba6",
+    "group": "f0a1c7b241cc4621ba51a43737bdbb73",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 128,
+      "cpu_cores": 8.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 2.0,
+     "user_sub_1d": 26.0,
+     "user_sub_7d": 218.0,
+     "user_known_1d": 26.0,
+     "user_fail_rate_1d": 0.12903225806451613,
+     "user_known_7d": 213.0,
+     "user_fail_rate_7d": 0.08256880733944955,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.028333333333333332,
+     "group_sub_7d": 5.0,
+     "group_known_7d": 5.0,
+     "group_fail_rate_7d": 0.6,
+     "group_last_failed": 1.0,
+     "group_hours_since_known": 6.81
+    }
+   },
+   "expected_probability": 0.7255031374452894
+  },
+  {
+   "request": {
+    "user": "d4d51aca8806",
+    "group": "60134bf4087f6172d9d4fde7ed87cd9f",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 2.0,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 10,
+      "cpu_cores": 6.0,
+      "memory_gb": 3.5,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": "ctr",
+    "history": {
+     "user_sub_1h": 83.0,
+     "user_sub_1d": 604.0,
+     "user_sub_7d": 6748.0,
+     "user_known_1d": 592.0,
+     "user_fail_rate_1d": 0.0033500837520938024,
+     "user_known_7d": 6747.0,
+     "user_fail_rate_7d": 0.07656990521327015,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.19555555555555557,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.045766532406570894
+  },
+  {
+   "request": {
+    "user": "bbd5a1434ac7",
+    "group": "e90f25c562eb5511fbb5ff94713d50c8",
+    "tasks": [
+     {
+      "role": "evaluator",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     },
+     {
+      "role": "ps",
+      "instances": 1,
+      "cpu_cores": 2.0,
+      "memory_gb": 2.0,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 3,
+      "cpu_cores": 6.0,
+      "memory_gb": 2.0,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": "ctr",
+    "history": {
+     "user_sub_1h": 100.0,
+     "user_sub_1d": 120.0,
+     "user_sub_7d": 249.0,
+     "user_known_1d": 104.0,
+     "user_fail_rate_1d": 0.03669724770642202,
+     "user_known_7d": 234.0,
+     "user_fail_rate_7d": 0.04184100418410042,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.0005555555555555556,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.04534096381757336
+  },
+  {
+   "request": {
+    "user": "6c545bed7d03",
+    "group": "c47aed61420d267d54c7a54dadec6852",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 5,
+      "cpu_cores": 6.0,
+      "memory_gb": 9.765625,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 30,
+      "cpu_cores": 4.0,
+      "memory_gb": 14.6484375,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 20.0,
+     "user_sub_1d": 26.0,
+     "user_sub_7d": 456.0,
+     "user_known_1d": 22.0,
+     "user_fail_rate_1d": 0.5555555555555556,
+     "user_known_7d": 459.0,
+     "user_fail_rate_7d": 0.16163793103448276,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.018055555555555554,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.4685589138306906
+  },
+  {
+   "request": {
+    "user": "d7052eeddab7",
+    "group": "11a5916cadf197428245efaa2ab2aafe",
+    "tasks": [
+     {
+      "role": "worker",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     },
+     {
+      "role": "ps",
+      "instances": 8,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 3.0,
+     "user_sub_1d": 33.0,
+     "user_sub_7d": 238.0,
+     "user_known_1d": 31.0,
+     "user_fail_rate_1d": 0.027777777777777776,
+     "user_known_7d": 232.0,
+     "user_fail_rate_7d": 0.05907172995780591,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.15805555555555556,
+     "group_sub_7d": 7.0,
+     "group_known_7d": 7.0,
+     "group_fail_rate_7d": 0.08333333333333333,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 16.02
+    }
+   },
+   "expected_probability": 0.02476820016830247
+  },
+  {
+   "request": {
+    "user": "5f4cb64dc693",
+    "group": "f72a77f778ac58752aaf17ae13ca365f",
+    "tasks": [
+     {
+      "role": "worker",
+      "instances": 100,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     },
+     {
+      "role": "ps",
+      "instances": 10,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 11.0,
+     "user_sub_1d": 293.0,
+     "user_sub_7d": 2038.0,
+     "user_known_1d": 292.0,
+     "user_fail_rate_1d": 0.04377104377104377,
+     "user_known_7d": 2022.0,
+     "user_fail_rate_7d": 0.031080414405525406,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.029722222222222223,
+     "group_sub_7d": 4.0,
+     "group_known_7d": 3.0,
+     "group_fail_rate_7d": 0.125,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 29.557777777777776
+    }
+   },
+   "expected_probability": 0.06414514583015958
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "57219f0c967b17e42efb458b05011aca",
+    "tasks": [
+     {
+      "role": "PyTorchWorker",
+      "instances": 1,
+      "cpu_cores": 5.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.2
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 254.0,
+     "user_sub_1d": 6444.0,
+     "user_sub_7d": 105669.0,
+     "user_known_1d": 11736.0,
+     "user_fail_rate_1d": 0.7386082957158675,
+     "user_known_7d": 105587.0,
+     "user_fail_rate_7d": 0.7890370482612319,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.01888888888888889,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.395351653967181
+  },
+  {
+   "request": {
+    "user": "6c545bed7d03",
+    "group": "2a6d115035d1fb431ecaa37e7993abc3",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 5,
+      "cpu_cores": 6.0,
+      "memory_gb": 9.765625,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 15,
+      "cpu_cores": 4.0,
+      "memory_gb": 14.6484375,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 9.0,
+     "user_sub_1d": 84.0,
+     "user_sub_7d": 447.0,
+     "user_known_1d": 85.0,
+     "user_fail_rate_1d": 0.4888888888888889,
+     "user_known_7d": 448.0,
+     "user_fail_rate_7d": 0.2141280353200883,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.01611111111111111,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.3609691499899724
+  },
+  {
+   "request": {
+    "user": "d4d51aca8806",
+    "group": "83665c39c7861553663279d8478824ff",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 1,
+      "cpu_cores": 2.0,
+      "memory_gb": 2.0,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 2,
+      "cpu_cores": 6.0,
+      "memory_gb": 4.0,
+      "gpus": 0.25
+     },
+     {
+      "role": "evaluator",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": "ctr",
+    "history": {
+     "user_sub_1h": 114.0,
+     "user_sub_1d": 1236.0,
+     "user_sub_7d": 7114.0,
+     "user_known_1d": 1128.0,
+     "user_fail_rate_1d": 0.00794351279788173,
+     "user_known_7d": 6998.0,
+     "user_fail_rate_7d": 0.044695130658289305,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.010277777777777778,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.026753282631066914
+  },
+  {
+   "request": {
+    "user": "68c76f05c603",
+    "group": "2035afca9bab13b847c4f048de9d941f",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": "bert",
+    "history": {
+     "user_sub_1h": 54.0,
+     "user_sub_1d": 667.0,
+     "user_sub_7d": 3497.0,
+     "user_known_1d": 596.0,
+     "user_fail_rate_1d": 0.10981697171381032,
+     "user_known_7d": 3406.0,
+     "user_fail_rate_7d": 0.07710348871298739,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.0033333333333333335,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.07845968546284796
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "b5712f5743fdf44fbb39f71640b65ad4",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 0.2,
+      "memory_gb": 29.296875,
+      "gpus": 0.05
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 2400.0,
+     "user_sub_1d": 7088.0,
+     "user_sub_7d": 112263.0,
+     "user_known_1d": 6283.0,
+     "user_fail_rate_1d": 0.20213104325699746,
+     "user_known_7d": 110318.0,
+     "user_fail_rate_7d": 0.7805897229045621,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.004166666666666667,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.23973998000409263
+  },
+  {
+   "request": {
+    "user": "05b25af4dd8b",
+    "group": "9a5b29faff87b4286a029f845e6f181d",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 38.0,
+     "user_sub_1d": 321.0,
+     "user_sub_7d": 2216.0,
+     "user_known_1d": 323.0,
+     "user_fail_rate_1d": 0.018292682926829267,
+     "user_known_7d": 2224.0,
+     "user_fail_rate_7d": 0.02332884701659937,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.005833333333333334,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.09489077587048729
+  },
+  {
+   "request": {
+    "user": "95becd3dd647",
+    "group": "7337d2981bcfaf4a03e61c8cdd24cdbd",
+    "tasks": [
+     {
+      "role": "PyTorchWorker",
+      "instances": 2,
+      "cpu_cores": 18.0,
+      "memory_gb": 58.59375,
+      "gpus": 8.0
+     }
+    ],
+    "gpu_type_spec": "V100M32",
+    "workload": null,
+    "history": {
+     "user_sub_1h": 4.0,
+     "user_sub_1d": 25.0,
+     "user_sub_7d": 92.0,
+     "user_known_1d": 23.0,
+     "user_fail_rate_1d": 0.6071428571428571,
+     "user_known_7d": 55.0,
+     "user_fail_rate_7d": 0.5666666666666667,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 1.7161111111111111,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.782471204938522
+  },
+  {
+   "request": {
+    "user": "0f6252858535",
+    "group": "dec7fa11c574abefbf207390154705e1",
+    "tasks": [
+     {
+      "role": "worker",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 19.53125,
+      "gpus": 1.0
+     },
+     {
+      "role": "ps",
+      "instances": 2,
+      "cpu_cores": 6.0,
+      "memory_gb": 9.765625,
+      "gpus": 0.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 2.0,
+     "user_sub_1d": 34.0,
+     "user_sub_7d": 89.0,
+     "user_known_1d": 8.0,
+     "user_fail_rate_1d": 0.07692307692307693,
+     "user_known_7d": 24.0,
+     "user_fail_rate_7d": 0.13793103448275862,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.08222222222222222,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.09825207157688169
+  },
+  {
+   "request": {
+    "user": "5f4cb64dc693",
+    "group": "9cbe077070c975419b149d3905ee6d02",
+    "tasks": [
+     {
+      "role": "ps",
+      "instances": 2,
+      "cpu_cores": 2.0,
+      "memory_gb": 4.8828125,
+      "gpus": 0.0
+     },
+     {
+      "role": "worker",
+      "instances": 20,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 10.0,
+     "user_sub_1d": 281.0,
+     "user_sub_7d": 2042.0,
+     "user_known_1d": 281.0,
+     "user_fail_rate_1d": 0.045454545454545456,
+     "user_known_7d": 2034.0,
+     "user_fail_rate_7d": 0.03334968121628249,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.01888888888888889,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.05727486503936373
+  },
+  {
+   "request": {
+    "user": "0b46aee3e87e",
+    "group": "214338ed3d2e242bf20eeb75a421d328",
+    "tasks": [
+     {
+      "role": "PyTorchWorker",
+      "instances": 1,
+      "cpu_cores": 18.0,
+      "memory_gb": 58.59375,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 3.0,
+     "user_sub_1d": 9.0,
+     "user_sub_7d": 378.0,
+     "user_known_1d": 26.0,
+     "user_fail_rate_1d": 0.8064516129032258,
+     "user_known_7d": 329.0,
+     "user_fail_rate_7d": 0.7335329341317365,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.10194444444444445,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.5688165686540446
+  },
+  {
+   "request": {
+    "user": "262fbc8b0c98",
+    "group": "f8ec58e0715cc04a1ccd8e12f4997eb9",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 23.0,
+     "user_sub_1d": 63.0,
+     "user_sub_7d": 431.0,
+     "user_known_1d": 58.0,
+     "user_fail_rate_1d": 0.015873015873015872,
+     "user_known_7d": 428.0,
+     "user_fail_rate_7d": 0.07390300230946882,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.09638888888888889,
+     "group_sub_7d": 7.0,
+     "group_known_7d": 7.0,
+     "group_fail_rate_7d": 0.08333333333333333,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 9.623055555555556
+    }
+   },
+   "expected_probability": 0.035795673924512855
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "820e34b817aae20b045ae2f85cc3aae2",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 3713.0,
+     "user_sub_1d": 50283.0,
+     "user_sub_7d": 96954.0,
+     "user_known_1d": 46607.0,
+     "user_fail_rate_1d": 0.9410023169999142,
+     "user_known_7d": 85183.0,
+     "user_fail_rate_7d": 0.7357139503216416,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.0002777777777777778,
+     "group_sub_7d": 660.0,
+     "group_known_7d": 467.0,
+     "group_fail_rate_7d": 0.9788135593220338,
+     "group_last_failed": 1.0,
+     "group_hours_since_known": 0.019444444444444445
+    }
+   },
+   "expected_probability": 0.9963482853851994
+  },
+  {
+   "request": {
+    "user": "05b25af4dd8b",
+    "group": "02be19ccff39f9f9ea9e0af2b3414839",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 24.0,
+     "user_sub_1d": 266.0,
+     "user_sub_7d": 2080.0,
+     "user_known_1d": 265.0,
+     "user_fail_rate_1d": 0.025925925925925925,
+     "user_known_7d": 2076.0,
+     "user_fail_rate_7d": 0.04661220567035079,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.0038888888888888888,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.09397830912089086
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "26b3425ca6f3a0ab19a12a88fd803408",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.1
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 590.0,
+     "user_sub_1d": 6259.0,
+     "user_sub_7d": 109200.0,
+     "user_known_1d": 5730.0,
+     "user_fail_rate_1d": 0.37401918047079336,
+     "user_known_7d": 108839.0,
+     "user_fail_rate_7d": 0.7924001322994377,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.0002777777777777778,
+     "group_sub_7d": 9.0,
+     "group_known_7d": 10.0,
+     "group_fail_rate_7d": 0.3333333333333333,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 7.1819444444444445
+    }
+   },
+   "expected_probability": 0.4551728389044426
+  },
+  {
+   "request": {
+    "user": "0ed3eacdff35",
+    "group": "86c556c32fab4addec3472bb51d93255",
+    "tasks": [
+     {
+      "role": "evaluator",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.0
+     },
+     {
+      "role": "ps",
+      "instances": 2,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     },
+     {
+      "role": "worker",
+      "instances": 3,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 22.0,
+     "user_sub_1d": 1118.0,
+     "user_sub_7d": 5004.0,
+     "user_known_1d": 1063.0,
+     "user_fail_rate_1d": 0.04119850187265917,
+     "user_known_7d": 4589.0,
+     "user_fail_rate_7d": 0.06660861993905094,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.5255555555555556,
+     "group_sub_7d": 0.0,
+     "group_known_7d": 0.0,
+     "group_fail_rate_7d": 0.2,
+     "group_last_failed": 0.2,
+     "group_hours_since_known": 168.0
+    }
+   },
+   "expected_probability": 0.06584480553356704
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "8d2d8f087b08c3d9aa26d6e07003e294",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.5
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 3387.0,
+     "user_sub_1d": 14382.0,
+     "user_sub_7d": 39776.0,
+     "user_known_1d": 4573.0,
+     "user_fail_rate_1d": 0.45150720838794234,
+     "user_known_7d": 29784.0,
+     "user_fail_rate_7d": 0.2417670952364967,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.0002777777777777778,
+     "group_sub_7d": 6.0,
+     "group_known_7d": 6.0,
+     "group_fail_rate_7d": 0.09090909090909091,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 32.10166666666667
+    }
+   },
+   "expected_probability": 0.23286719250443558
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "b2b8478ebb5743e1bfb671f3a7c21924",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 3264.0,
+     "user_sub_1d": 19180.0,
+     "user_sub_7d": 44579.0,
+     "user_known_1d": 9789.0,
+     "user_fail_rate_1d": 0.7408617520931182,
+     "user_known_7d": 34992.0,
+     "user_fail_rate_7d": 0.35331599851415835,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.0002777777777777778,
+     "group_sub_7d": 125.0,
+     "group_known_7d": 50.0,
+     "group_fail_rate_7d": 0.8545454545454545,
+     "group_last_failed": 1.0,
+     "group_hours_since_known": 0.020277777777777777
+    }
+   },
+   "expected_probability": 0.9943591505200154
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "9d58d5eabc66c4fd559af56183038c09",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 3606.0,
+     "user_sub_1d": 50411.0,
+     "user_sub_7d": 97870.0,
+     "user_known_1d": 47030.0,
+     "user_fail_rate_1d": 0.9414903795046242,
+     "user_known_7d": 86549.0,
+     "user_fail_rate_7d": 0.7398849273286041,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.0002777777777777778,
+     "group_sub_7d": 320.0,
+     "group_known_7d": 225.0,
+     "group_fail_rate_7d": 0.9608695652173913,
+     "group_last_failed": 1.0,
+     "group_hours_since_known": 0.005277777777777778
+    }
+   },
+   "expected_probability": 0.9960645932823556
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "47a93ee9f5c214f275ee7feff4f50feb",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.1
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 502.0,
+     "user_sub_1d": 4669.0,
+     "user_sub_7d": 37039.0,
+     "user_known_1d": 4255.0,
+     "user_fail_rate_1d": 0.18333333333333332,
+     "user_known_7d": 36832.0,
+     "user_fail_rate_7d": 0.3124032901702093,
+     "user_last_failed": 0.0,
+     "user_hours_since_known": 0.0016666666666666668,
+     "group_sub_7d": 7.0,
+     "group_known_7d": 7.0,
+     "group_fail_rate_7d": 0.08333333333333333,
+     "group_last_failed": 0.0,
+     "group_hours_since_known": 24.003055555555555
+    }
+   },
+   "expected_probability": 0.057471416538852495
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "1cb1fbcbac6572cdf04868418ec0859f",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null,
+    "history": {
+     "user_sub_1h": 4074.0,
+     "user_sub_1d": 48902.0,
+     "user_sub_7d": 93420.0,
+     "user_known_1d": 43772.0,
+     "user_fail_rate_1d": 0.9501336318157937,
+     "user_known_7d": 79349.0,
+     "user_fail_rate_7d": 0.7233283766413792,
+     "user_last_failed": 1.0,
+     "user_hours_since_known": 0.0002777777777777778,
+     "group_sub_7d": 720.0,
+     "group_known_7d": 531.0,
+     "group_fail_rate_7d": 0.9813432835820896,
+     "group_last_failed": 1.0,
+     "group_hours_since_known": 0.011666666666666667
+    }
+   },
+   "expected_probability": 0.9962736701641325
+  }
+ ],
+ "snapshot": [
+  {
+   "request": {
+    "user": "019c2d91cfa6",
+    "group": "6004c49ac32d409b7a13b963ae145b73",
+    "tasks": [
+     {
+      "role": "PyTorchWorker",
+      "instances": 1,
+      "cpu_cores": 18.0,
+      "memory_gb": 58.59375,
+      "gpus": 1.0
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.29015009515890894
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "8a79f905b57eca1f5b4bf4af5dc475a9",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.02856250757176741
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "5e670581bedb8f6656178d0399c3be8d",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.020558640783806113
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "d71b029f6183851d77b8984dbb0b3df5",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.021294326043498443
+  },
+  {
+   "request": {
+    "user": "c677a0acf7c0",
+    "group": "97a71da84f2d251b4621586af77e7609",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.5488402479218558
+  },
+  {
+   "request": {
+    "user": "de69ddc1064e",
+    "group": "73e380586e679404b3f87ed0053ae547",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.2288950272439917
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "067b84dc889ab82f5e4a67fbb379de84",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.028561317812666066
+  },
+  {
+   "request": {
+    "user": "d4d51aca8806",
+    "group": "2cf5eb230c0b8bb4c96808d9074323c9",
+    "tasks": [
+     {
+      "role": "worker",
+      "instances": 10,
+      "cpu_cores": 6.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.5
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": "bert"
+   },
+   "expected_probability": 0.038802876487383196
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "15a8520c5a2cee07ad36aaa012600807",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.02055823679431252
+  },
+  {
+   "request": {
+    "user": "58540f191766",
+    "group": "4972bafb8b49e2c1259df4777bfda435",
+    "tasks": [
+     {
+      "role": "tensorflow",
+      "instances": 1,
+      "cpu_cores": 1.0,
+      "memory_gb": 29.296875,
+      "gpus": 0.25
+     }
+    ],
+    "gpu_type_spec": null,
+    "workload": null
+   },
+   "expected_probability": 0.020558674447471885
+  }
+ ]
+}

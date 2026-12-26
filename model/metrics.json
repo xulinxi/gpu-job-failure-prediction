@@ -1,0 +1,162 @@
+{
+  "model": "logistic regression",
+  "params": {
+    "C": 0.1,
+    "max_iter": 2000
+  },
+  "features": [
+    "n_tasks",
+    "n_inst",
+    "cpu_req",
+    "mem_req",
+    "gpu_req",
+    "max_plan_cpu",
+    "max_plan_mem",
+    "max_plan_gpu",
+    "uses_gpu",
+    "frac_gpu",
+    "user_sub_1h",
+    "user_sub_1d",
+    "user_sub_7d",
+    "user_known_1d",
+    "user_fail_rate_1d",
+    "user_known_7d",
+    "user_fail_rate_7d",
+    "user_last_failed",
+    "user_hours_since_known",
+    "group_sub_7d",
+    "group_known_7d",
+    "group_fail_rate_7d",
+    "group_last_failed",
+    "group_hours_since_known",
+    "roles",
+    "gpu_type_spec",
+    "workload"
+  ],
+  "threshold": 0.16,
+  "fn_cost": 5.0,
+  "fail_lag_hours": 3.0,
+  "trained_at": "2026-12-26T08:03:27+00:00",
+  "train_weeks": [
+    0,
+    5
+  ],
+  "test_weeks": [
+    6,
+    7
+  ],
+  "train_jobs": 604492,
+  "cross_validation": {
+    "mean_auc": 0.9125615613067299,
+    "mean_ap": 0.7667209246905771,
+    "folds": [
+      {
+        "validation_week": 2,
+        "jobs": 114269,
+        "auc": 0.951399401814472,
+        "ap": 0.9216141432539847
+      },
+      {
+        "validation_week": 3,
+        "jobs": 95720,
+        "auc": 0.8866732442045409,
+        "ap": 0.6291069884312157
+      },
+      {
+        "validation_week": 4,
+        "jobs": 99501,
+        "auc": 0.9087423674550826,
+        "ap": 0.7678115325326125
+      },
+      {
+        "validation_week": 5,
+        "jobs": 120876,
+        "auc": 0.9034312317528245,
+        "ap": 0.7483510345444957
+      }
+    ]
+  },
+  "test": {
+    "all_test_jobs": {
+      "jobs": 305680,
+      "failure_rate": 0.3829756608217744,
+      "auc": 0.9430437073294669,
+      "average_precision": 0.9241694007359664,
+      "brier": 0.08860703185474246,
+      "mean_predicted": 0.3756182088857045,
+      "flagged_share": 0.47946872546453806,
+      "precision": 0.7303976419857536,
+      "recall": 0.9144258038063348,
+      "cost_per_1000": 293.1300706621303,
+      "cost_per_1000_flag_nothing": 1914.8783041088723,
+      "cost_per_1000_flag_everything": 617.0243391782255
+    },
+    "week_6_burst": {
+      "jobs": 191793,
+      "failure_rate": 0.5065774037634324,
+      "auc": 0.9607141014630027,
+      "average_precision": 0.9606300427958033,
+      "brier": 0.07642818095134411,
+      "mean_predicted": 0.48832422131222997,
+      "flagged_share": 0.5881549378757306,
+      "precision": 0.8149090457785185,
+      "recall": 0.9461392782889726,
+      "cost_per_1000": 245.28528152748012,
+      "cost_per_1000_flag_nothing": 2532.8870188171622,
+      "cost_per_1000_flag_everything": 493.4225962365676
+    },
+    "week_7_normal": {
+      "jobs": 113887,
+      "failure_rate": 0.17482241168877924,
+      "auc": 0.8540814102291088,
+      "average_precision": 0.5898219042352872,
+      "brier": 0.10911699656814682,
+      "mean_predicted": 0.18581406757615557,
+      "flagged_share": 0.2964341847620887,
+      "precision": 0.4480154028436019,
+      "recall": 0.7596685082872928,
+      "cost_per_1000": 373.7037589891735,
+      "cost_per_1000_flag_nothing": 874.1120584438962,
+      "cost_per_1000_flag_everything": 825.1775883112208
+    },
+    "without_largest_user": {
+      "jobs": 163752,
+      "failure_rate": 0.15257218232449068,
+      "auc": 0.889745828429007,
+      "average_precision": 0.6492724881417719,
+      "brier": 0.08163532338070474,
+      "mean_predicted": 0.14632849043886698,
+      "flagged_share": 0.22842469099614052,
+      "precision": 0.5196898810319476,
+      "recall": 0.7780579570925392,
+      "cost_per_1000": 279.02559968733203,
+      "cost_per_1000_flag_nothing": 762.8609116224534,
+      "cost_per_1000_flag_everything": 847.4278176755093
+    },
+    "no_group_history": {
+      "jobs": 74145,
+      "failure_rate": 0.2549733630049228,
+      "auc": 0.8617392198424955,
+      "average_precision": 0.6733987476596137,
+      "brier": 0.12497407557650896,
+      "mean_predicted": 0.2633553400406501,
+      "flagged_share": 0.4790478117202778,
+      "precision": 0.4729018271910808,
+      "recall": 0.88849510711452,
+      "cost_per_1000": 394.65911389844223,
+      "cost_per_1000_flag_nothing": 1274.8668150246137,
+      "cost_per_1000_flag_everything": 745.0266369950772
+    }
+  },
+  "snapshot": {
+    "as_of_trace_seconds": 6451082.0,
+    "users": 740,
+    "groups": 45729
+  },
+  "versions": {
+    "python": "3.12.11",
+    "scikit-learn": "1.10.0",
+    "pandas": "3.1.2",
+    "numpy": "2.5.5"
+  }
+}

@@ -1,0 +1,8 @@
+# Only the files the image needs are sent to the Docker build.
+*
+!pyproject.toml
+!uv.lock
+!.python-version
+!features.py
+!predict.py
+!model/model.bin

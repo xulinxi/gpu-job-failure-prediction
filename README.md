@@ -1,0 +1,451 @@
+# ComputeGuard Predict: will this GPU job fail?
+
+Capstone 1 project for [ML Zoomcamp 2026](https://datatalks.club/courses/ml-zoomcamp) (DataTalks.Club).
+
+A machine-learning service that looks at a job **at the moment it is submitted** to a shared GPU
+cluster and predicts the probability that it will end in failure, so the platform can react
+before GPU time is wasted.
+
+| | |
+|---|---|
+| Data | [Alibaba PAI GPU cluster trace 2020](https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020): about 1 million jobs, 69 days, CC BY 4.0 |
+| Task | Binary classification: will the job end with status `Failed`? |
+| Final model | Logistic regression on 27 features, chosen with time-based cross-validation |
+| Result on unseen weeks | ROC AUC 0.943 on all test jobs, 0.854 on a normal week, against 0.759 for the best single-feature rule |
+| Service | FastAPI, Docker, deployed on AWS Lambda |
+
+![Architecture](images/architecture.png)
+
+## Contents
+
+1. [Problem description](#1-problem-description)
+2. [Data](#2-data)
+3. [What the analysis found](#3-what-the-analysis-found)
+4. [Repository layout](#4-repository-layout)
+5. [Setup: dependencies and virtual environment](#5-setup-dependencies-and-virtual-environment)
+6. [Reproduce: data, notebook, training](#6-reproduce-data-notebook-training)
+7. [Run the prediction service](#7-run-the-prediction-service)
+8. [Docker](#8-docker)
+9. [Cloud deployment on AWS Lambda](#9-cloud-deployment-on-aws-lambda)
+10. [Tests](#10-tests)
+11. [Limitations and next steps](#11-limitations-and-next-steps)
+12. [Where to find each evaluation criterion](#12-where-to-find-each-evaluation-criterion)
+13. [Data license and acknowledgements](#13-data-license-and-acknowledgements)
+
+## 1. Problem description
+
+**The situation.** Companies that train machine-learning models share a pool of GPUs between many
+teams. GPUs are expensive and there are never enough of them, so jobs wait in a queue. In the
+trace used here, **one job in four ends in failure**. A failed job has still occupied GPUs, its
+owner has waited for nothing, and everybody behind it in the queue has waited longer.
+
+**The idea.** Most of these failures are not random. A job that is submitted again and again
+with the same mistake keeps failing until somebody fixes it. If the platform can estimate the
+risk of a job when it is submitted, it can act while acting is still cheap:
+
+* run a short pre-flight check before handing over the GPUs,
+* warn the user ("the last 8 runs of this job failed"),
+* keep a risky job away from the scarcest GPU models.
+
+**What this project builds.**
+
+* A model that returns the failure probability of a job from information that exists at
+  submission time: what the job asks for (tasks, CPU, memory, GPUs) and how earlier jobs of the
+  same user and the same job group ended.
+* A decision rule on top of it. A missed failure is assumed to cost as much as 5 false alarms,
+  which leads to a threshold of 0.16 on the probability.
+* A web service (`POST /predict`) that a scheduler could call for every submission, packaged
+  with Docker and deployed to the cloud.
+
+**What it is not.** The trace does not record *why* a job failed, so this is not a root-cause
+tool and not a hardware-failure predictor. Many failures in such clusters come from the job
+itself (bugs, wrong paths, bad configuration). The model predicts *that* a job is likely to
+fail, not the reason.
+
+**The hard part: no peeking.** The interesting engineering problem in this project is to make
+sure the model only uses what is really known at submission time. Section 3 lists five ways in
+which this dataset gives the answer away if you are not careful.
+
+## 2. Data
+
+**Source.** The [Alibaba cluster trace GPU v2020](https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020)
+was collected on a production cluster of Alibaba's Platform for AI (PAI) with more than 6,500
+GPUs on about 1,800 machines, in July and August 2020. Three of its seven tables are used:
+
+| Table | One row per | Used for |
+|---|---|---|
+| `pai_job_table` | job | user, submission time, final status (the label) |
+| `pai_task_table` | task of a job | requested CPU, memory, GPUs, number of instances, task role |
+| `pai_group_tag_table` | job | job group (repeats of the same job), requested GPU model, workload tag |
+
+The tables that describe what happened *after* submission (instances, machines, sensor metrics)
+are deliberately not used.
+
+**Size.** 1,055,501 jobs from 1,433 users; the submission times span 69 days. After cleaning,
+910,172 jobs with a known outcome are used for modelling; 26.6% of them failed.
+
+![Jobs and failure rate per day](images/failure_rate_per_day.png)
+
+The failure rate is far from stable. In most weeks it is between 14% and 22%, but there are
+spikes, and the largest one (days 59 and 60, where three jobs in four fail) disappears when the
+largest user is left out. This is why every model in this project is validated on later weeks
+than it was trained on.
+
+**Getting the data.** The files are not stored in this repository (360 MB). One command downloads
+them (about 150 MB compressed), verifies the SHA-256 checksums published by the trace authors
+and unpacks them into `data/raw/`:
+
+```bash
+uv run python download_data.py
+```
+
+No account is needed. If the official download server cannot be reached, the script falls back
+to a mirror kept by one of the trace authors. `train.py` and the notebook call the same code, so
+they also fetch the data by themselves when it is missing.
+
+## 3. What the analysis found
+
+Everything in this section is worked out step by step in [`notebook.ipynb`](notebook.ipynb).
+
+### Leakage: five ways this dataset gives the answer away
+
+| Trap | Why it is a problem | What was done |
+|---|---|---|
+| `end_time` and job duration | 90% of the failed jobs have no end time. The rule "end time is missing" alone has AUC 0.95. | Never used as a feature. |
+| GPU model in the task table | It is the model the scheduler *assigned* after submission. Only 1.6% of the jobs requested one. | Only the *requested* GPU model is used. |
+| Missing CPU / memory request | It only occurs in jobs that never completed, and all 543 finished jobs with such a task failed. | Not a feature; these jobs are excluded from training and evaluation. |
+| Hour of day and weekday | They look predictive, but the pattern is the signature of one user who submits 29% of all jobs. | Not model features. An ablation confirms they add nothing. |
+| History of earlier jobs | A job's outcome is not known the moment it is submitted. Counting it too early leaks the future. | An outcome only counts once it was observable: at the end time, or 3 hours after submission for failures without one. |
+
+### Features
+
+27 features in two families, all computed by [`features.py`](features.py):
+
+* **Request (13):** number of tasks and instances; total and per-instance CPU, memory and GPUs;
+  whether the job uses a GPU or a fraction of one; the task-role signature (for example
+  `ps+worker`); the requested GPU model; the workload tag.
+* **History (14):** for the user and for the job group, computed *as of the submission time*:
+  how many jobs were submitted recently, how many outcomes are known, the smoothed failure rate,
+  whether the last known outcome was a failure, and how long ago that was.
+
+### Validation: always predict the future
+
+The modelling period is cut into 8 weeks.
+
+```
+week        0    1    2    3    4    5  |   6      7
+fold 1      train---->  val             |
+fold 2      train--------->  val        |   final test
+fold 3      train-------------->  val   |   (never used to choose anything)
+fold 4      train------------------> val|
+```
+
+A random split would have been misleading here: with a random split XGBoost scores 0.945, on the
+following week only 0.881.
+
+### Models
+
+Mean ROC AUC over the four validation weeks, and on the test weeks after retraining on weeks 0 to 5:
+
+| Model | Tuned | CV AUC | Test AUC, all | Test AUC, normal week 7 | Test AUC, without the largest user |
+|---|---|---|---|---|---|
+| **Logistic regression (final)** | `C` | **0.912** | **0.943** | 0.854 | 0.890 |
+| XGBoost | `eta`, trees, `max_depth`, `min_child_weight` | 0.909 | 0.917 | 0.846 | 0.900 |
+| Random forest | trees, `max_depth`, `min_samples_leaf` | 0.908 | 0.923 | 0.848 | 0.895 |
+| Decision tree | `max_depth`, `min_samples_leaf` | 0.877 | 0.903 | 0.824 | 0.882 |
+| Rule: rank by the job group's recent failure rate | | 0.823 | 0.866 | 0.759 | 0.778 |
+
+![Cross-validated AUC per validation week](images/cv_auc_per_week.png)
+
+How to read it:
+
+* The three trained models are practically tied, and all of them beat the single-feature rule by
+  a wide margin. The simplest one was chosen: it has the best cross-validation score, it is the
+  best calibrated, and it needs no extra library in the service.
+* The headline 0.943 is flattering. Test week 6 contains a burst of failing jobs from the largest
+  user, which is easy to detect. The fair numbers are the normal week (0.854) and the jobs
+  without the largest user (0.890).
+* Nearly all of the signal is in the **history**, not in the request: a model that only sees
+  what the job asks for reaches 0.55 in cross-validation.
+
+### From probability to decision
+
+With a missed failure costing 5 false alarms, the cost-minimising threshold on the validation
+weeks is 0.16. On the normal test week the service then flags 30% of the jobs and catches 76% of
+the failures; 45% of the flagged jobs really fail (base rate 17.5%). The expected cost is less
+than half of flagging nothing or flagging everything.
+
+## 4. Repository layout
+
+```
+├── README.md
+├── notebook.ipynb          data preparation, leakage audit, EDA, feature importance,
+│                           model comparison and tuning, final evaluation, threshold
+├── features.py             feature engineering, shared by notebook, training and service
+├── download_data.py        downloads and verifies the trace
+├── train.py                trains the final model and saves it
+├── predict.py              FastAPI web service
+├── model/
+│   ├── model.bin           trained pipeline + threshold + history snapshot (written by train.py)
+│   └── metrics.json        cross-validation and test metrics of the saved model
+├── tests/                  unit tests (features, point-in-time logic, API)
+├── .github/workflows/      CI: tests, Docker build and smoke test on every push
+├── Dockerfile
+├── deploy/                 AWS Lambda deployment, smoke test and teardown scripts
+├── images/                 figures used in this README
+├── pyproject.toml          dependencies
+└── uv.lock                 exact locked versions
+```
+
+## 5. Setup: dependencies and virtual environment
+
+The project uses [uv](https://docs.astral.sh/uv/) and Python 3.12. uv is a package and
+environment manager that does the job of pip + virtualenv (or Pipenv): it creates the virtual
+environment and installs exactly the versions recorded in a lock file. Dependencies are declared
+in `pyproject.toml` and pinned in `uv.lock`.
+
+```bash
+# 1. install uv, if you do not have it yet (other ways: https://docs.astral.sh/uv/getting-started/installation/)
+pip install uv
+
+# 2. get the code
+git clone https://github.com/xulinxi/gpu-job-failure-prediction.git
+cd gpu-job-failure-prediction
+
+# 3. create the virtual environment in .venv and install the locked versions
+uv sync
+```
+
+`uv sync` downloads Python 3.12 if needed, creates the virtual environment `.venv/` inside the
+project and installs everything, including the notebook and test tools. Then either prefix
+commands with `uv run` (as in this README) or activate the environment:
+
+```bash
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+```
+
+The web service alone needs fewer packages (`uv sync --no-dev`); that is what the Docker image installs.
+
+## 6. Reproduce: data, notebook, training
+
+```bash
+uv run python download_data.py        # about 150 MB download, a few minutes
+uv run python train.py                # about 20 seconds
+```
+
+`train.py` builds the features from the raw tables, repeats the time-based cross-validation for
+the final model, derives the decision threshold, trains on weeks 0 to 5, evaluates on weeks 6 and
+7 and writes `model/model.bin`, `model/metrics.json` and the example requests used by the API
+tests. Expected output (shortened):
+
+```
+2/5 expanding-window cross-validation (weeks 2-5) and decision threshold ...
+    mean AUC 0.9126 | threshold 0.16 (missed failure = 5 false alarms)
+3/5 training on weeks 0-5, evaluating on the hold-out weeks 6-7 ...
+    all_test_jobs          AUC 0.9430  AP 0.9242  precision 0.730  recall 0.914  flagged 47.9%
+    week_7_normal          AUC 0.8541  AP 0.5898  precision 0.448  recall 0.760  flagged 29.6%
+```
+
+The trained model is also committed, so the service and the tests work without retraining.
+
+To re-run the notebook (6 to 8 minutes on a recent laptop):
+
+```bash
+uv run jupyter lab notebook.ipynb
+# or without opening it:
+uv run jupyter nbconvert --to notebook --execute --inplace notebook.ipynb
+```
+
+## 7. Run the prediction service
+
+The service ([`predict.py`](predict.py)) is written with [FastAPI](https://fastapi.tiangolo.com/),
+a web framework in the same role as Flask that also validates the input and generates
+interactive documentation. Start it with:
+
+```bash
+uv run uvicorn predict:app --host 0.0.0.0 --port 9696
+```
+
+Interactive documentation with ready-made examples: <http://localhost:9696/docs>
+
+```bash
+curl -X POST http://localhost:9696/predict \
+  -H "Content-Type: application/json" \
+  -d '{
+        "user": "team-a",
+        "group": "nightly-training",
+        "tasks": [
+          {"role": "ps",     "instances": 2, "cpu_cores": 6, "memory_gb": 19.5, "gpus": 0},
+          {"role": "worker", "instances": 8, "cpu_cores": 6, "memory_gb": 29.3, "gpus": 1}
+        ],
+        "history": {
+          "user_sub_1h": 3, "user_sub_1d": 12, "user_sub_7d": 40,
+          "user_known_1d": 9, "user_fail_rate_1d": 0.7,
+          "user_known_7d": 35, "user_fail_rate_7d": 0.45,
+          "user_last_failed": 1, "user_hours_since_known": 0.2,
+          "group_sub_7d": 10, "group_known_7d": 8, "group_fail_rate_7d": 0.8,
+          "group_last_failed": 1, "group_hours_since_known": 0.2
+        }
+      }'
+```
+
+This is a job group whose recent runs mostly failed. The answer:
+
+```json
+{
+  "failure_probability": 0.984116,
+  "flagged": true,
+  "risk_level": "high",
+  "threshold": 0.16,
+  "history_source": {"user": "request", "group": "request"}
+}
+```
+
+Without the `history` object the same job is scored as coming from an unknown user and group
+(probability 0.44, `"risk_level": "elevated"`). The three examples in `/docs` and in
+`deploy/smoke_test.sh` cover a new user, a failing job group and a healthy one.
+
+**Request**
+
+| Field | Meaning |
+|---|---|
+| `tasks` | Required. One entry per task role: `role`, `instances`, `cpu_cores`, `memory_gb`, `gpus` (per instance; `0.5` means half a GPU). |
+| `user`, `group` | Optional identifiers. `group` is the id shared by repeats of the same job. |
+| `gpu_type_spec`, `workload` | Optional: requested GPU model (`T4`, `V100`, ...) and workload tag (`bert`, `ctr`, ...). |
+| `history` | Optional: your own values for the 14 history features (see `features.py`). Send all of them for a user or group you track; anything left out falls back to the snapshot or the defaults. |
+
+**Where the history comes from.** The model needs to know how the user's and the group's recent
+jobs ended. The service looks for it in this order:
+
+1. the `history` object of the request, for a platform that keeps these counters itself;
+2. a snapshot shipped with the model: the history of the 740 users and 45,729 job groups that
+   were active in the last week of the trace (so ids from the trace work out of the box);
+3. neutral defaults for a user or group nobody has seen before.
+
+`history_source` in the response says which one was used. Invalid input (no tasks, negative
+resources, unknown fields) is rejected with HTTP 422 and a message that names the field.
+
+Other endpoints: `GET /health` (liveness) and `GET /` (model information).
+
+## 8. Docker
+
+```bash
+docker build -t computeguard-predict .
+docker run --rm -p 9696:9696 computeguard-predict
+```
+
+In a second terminal:
+
+```bash
+./deploy/smoke_test.sh http://localhost:9696      # health check + three example predictions
+```
+
+The image is based on `python:3.12-slim`, installs the locked runtime dependencies with uv, copies
+`features.py`, `predict.py` and `model/model.bin`, and runs as a non-root user. The same image is
+used for the cloud deployment.
+
+## 9. Cloud deployment on AWS Lambda
+
+The service runs as a container image on **AWS Lambda** behind a public **Function URL**. Lambda
+was chosen because the service is stateless and rarely called: there is no server to keep
+running, and at this volume the cost is practically zero. The
+[AWS Lambda Web Adapter](https://github.com/awslabs/aws-lambda-web-adapter) inside the image
+translates Lambda invocations into ordinary HTTP requests, so the FastAPI app is the same code
+that runs locally.
+
+```
+client ──HTTPS──▶ Lambda Function URL ──▶ Lambda (container image from Amazon ECR)
+                                            └─ Lambda Web Adapter ─▶ uvicorn ─▶ FastAPI /predict
+```
+
+**Live service**
+
+> URL: _added after deployment_
+
+**Deploy it yourself** (needs Docker, AWS CLI v2 version 2.32 or newer, and AWS credentials):
+
+```bash
+aws login                    # or any other way of providing credentials
+./deploy/deploy.sh           # creates or updates everything, then runs the smoke test
+./deploy/teardown.sh         # deletes everything again
+```
+
+[`deploy/deploy.sh`](deploy/deploy.sh) creates, in `us-east-1` by default:
+
+| Resource | Purpose |
+|---|---|
+| ECR repository `computeguard-predict` | private registry for the Docker image (keeps the two newest images) |
+| IAM role `computeguard-predict-lambda` | execution role that may only write logs |
+| CloudWatch log group | logs, kept for 14 days |
+| Lambda function `computeguard-predict` | the container, 1024 MB memory, 30 s timeout, at most 5 parallel requests |
+| Function URL | public HTTPS endpoint without authentication |
+
+The script can be run again to roll out a new image. Cost: Lambda's free tier covers 1 million
+requests per month; storing the image costs a few cents per month.
+
+## 10. Tests
+
+```bash
+uv run pytest
+```
+
+| File | What it checks |
+|---|---|
+| `tests/test_features.py` | Request features and units; **point-in-time correctness** of the history features (a job never sees its own outcome or the future; a failure only becomes visible after the delay; windows expire); the snapshot equals the point-in-time computation; leaky columns are not features. |
+| `tests/test_api.py` | Health check, validation errors, direction of the predictions, and **training/serving parity**: for 30 real jobs from the test weeks the API must return the probability that was computed offline (equal to six decimals). |
+
+The tests need neither the raw data nor a retraining run: they use the committed model and example
+requests. A GitHub Actions workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
+them on every push, then builds the Docker image and calls the running container.
+
+## 11. Limitations and next steps
+
+* **One cluster, two months.** One user submits 29% of all jobs, so results are also reported
+  without that user.
+* **The label is a status, not a cause.** The model cannot tell a bug in the user's code from an
+  infrastructure problem.
+* **New users are the weak spot.** Without history the ranking is poor (AUC 0.64 on 1,100 test
+  jobs). In this trace two out of three such jobs fail, and the model does give them a high risk.
+* **Assumptions.** When a failure becomes known (3 hours after submission if the trace has no end
+  time) and the cost ratio of 5 are assumptions. The notebook shows that the result does not
+  depend on the first one as long as submissions are tracked.
+* **Static history in the service.** The service ships a snapshot of the history at the end of
+  the trace. A production system would keep these counters up to date in a feature store.
+
+Next steps for a production version: live history counters, scheduled retraining and drift
+monitoring (the relation between history and failure changes from week to week), experiment
+tracking, and recalibration of the probabilities on recent data.
+
+## 12. Where to find each evaluation criterion
+
+| Criterion | Where |
+|---|---|
+| Problem description | [Section 1](#1-problem-description) of this README |
+| EDA | `notebook.ipynb`, sections 2 and 3: value ranges, missing values, target analysis, leakage audit, feature importance (mutual information, correlation) |
+| Model training | `notebook.ipynb`, sections 4 to 7: baselines, logistic regression, decision tree, random forest and XGBoost, each tuned; model-based feature importance; ablations |
+| Exporting notebook to script | [`train.py`](train.py) |
+| Reproducibility | [Section 6](#6-reproduce-data-notebook-training): one command downloads the data, one trains the model |
+| Model deployment | [`predict.py`](predict.py) (FastAPI), [section 7](#7-run-the-prediction-service) |
+| Dependency and environment management | `pyproject.toml`, `uv.lock`, [section 5](#5-setup-dependencies-and-virtual-environment) |
+| Containerization | [`Dockerfile`](Dockerfile), [section 8](#8-docker) |
+| Cloud deployment | [`deploy/`](deploy), [section 9](#9-cloud-deployment-on-aws-lambda) |
+
+## 13. Data license and acknowledgements
+
+The trace is published by Alibaba Group under the
+[Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/)
+(CC BY 4.0). The raw trace is not stored in this repository; `download_data.py` fetches it from
+the publishers. Two small files here are derived from the trace and are shared under the same
+license, with changes: `model/model.bin` contains aggregated history counters for the users and
+job groups that were active in the last week of the trace (under the anonymised ids of the
+trace), and `tests/fixtures/api_cases.json` contains 40 job requests taken from the trace and
+converted to the request format of the service.
+
+If you use the trace, please cite the paper that introduced it:
+
+> Qizhen Weng, Wencong Xiao, Yinghao Yu, Wei Wang, Cheng Wang, Jian He, Yong Li, Liping Zhang,
+> Wei Lin, and Yu Ding. *MLaaS in the Wild: Workload Analysis and Scheduling in Large-Scale
+> Heterogeneous GPU Clusters.* 19th USENIX Symposium on Networked Systems Design and
+> Implementation (NSDI '22), 2022.
+
+Thanks to [DataTalks.Club](https://datatalks.club/) and Alexey Grigorev for the ML Zoomcamp course.
