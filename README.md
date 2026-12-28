@@ -12,12 +12,12 @@ before GPU time is wasted.
 | Task | Binary classification: will the job end with status `Failed`? |
 | Final model | Logistic regression on 27 features, chosen with time-based cross-validation |
 | Result on unseen weeks | ROC AUC 0.943 on all test jobs, 0.854 on a normal week, against 0.759 for a single-feature rule (ranking jobs by the job group's recent failure rate) |
-| Service | FastAPI and Docker; deployment scripts for AWS Lambda (container image behind a Function URL), not deployed yet |
+| Service | FastAPI and Docker; deployed on AWS Lambda (container image behind a Function URL): [live docs](https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/docs) |
 
 ![Architecture](images/architecture.png)
 
-*Panel 3 shows the target deployment on AWS Lambda. The scripts are in [`deploy/`](deploy); the service is
-not deployed yet ([section 9](#9-cloud-deployment-on-aws-lambda)).*
+*Panel 3 shows the deployment on AWS Lambda. The scripts are in [`deploy/`](deploy); the live URL and
+a test call are in [section 9](#9-cloud-deployment-on-aws-lambda).*
 
 ## Contents
 
@@ -414,8 +414,8 @@ same Dockerfile is used for the cloud deployment.
 
 ## 9. Cloud deployment on AWS Lambda
 
-The service is built to run as a container image on **AWS Lambda** behind a public **Function
-URL**. Lambda was chosen because the service is stateless and, as a course demo, would be called
+The service runs as a container image on **AWS Lambda** behind a public **Function
+URL**. Lambda was chosen because the service is stateless and, as a course demo, is called
 only now and then: there is no server to keep running and it costs practically nothing while
 idle. The trace's own volume (about 1 million submissions in 69 days; up to 7,466 from a single
 user within one hour, with shorter bursts above that rate) would not be a problem for Lambda
@@ -434,9 +434,26 @@ client ──HTTPS──▶ Lambda Function URL ──▶ Lambda (container imag
 
 **Live service**
 
-> Not deployed yet. The URL and a screenshot of a test call are added here after the deployment.
-> Until then the scripts below have not been run against a real AWS account, only rehearsed with
-> stand-in `aws` and `docker` commands.
+Deployed with `deploy/deploy.sh` on 2026-12-28 (region `us-east-1`):
+
+* Service URL: <https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws>
+* Interactive docs: <https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/docs>
+
+```bash
+curl https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/health
+```
+
+The image below is the output of `./deploy/smoke_test.sh` run against the live URL right after the
+deployment (rendered from the terminal text). The three answers are the same six-decimal values
+as locally and in the tests.
+
+![Smoke test against the live Lambda URL](images/lambda_smoke_test.png)
+
+The first call after a quiet period takes a few seconds (cold start). In this deployment the
+account's Lambda quota (10 parallel executions) was too small to reserve 5 for the function, so
+`deploy.sh` printed its warning and the account quota of 10 is the limit. The service will be
+removed with `deploy/teardown.sh` after the peer-review period; the screenshot stays as the
+record.
 
 **Deploy it yourself** (needs Docker, AWS CLI v2 version 2.32 or newer, and AWS credentials):
 
@@ -487,9 +504,9 @@ uv run pytest
 | `tests/test_download.py` | Checksum verification of the archive and of the table inside it, extraction into the data folder only, and the fall-back to the mirror when the official download fails or is incomplete (the real download function runs against a fake network). Nothing is downloaded. |
 
 The tests need neither the raw data nor a retraining run: they use the committed model and example
-requests. A GitHub Actions workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) is
-configured to run them on every push to `main` and on every pull request, and then to build the
-Docker image and call the running container.
+requests. A GitHub Actions workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
+them on every push to `main` and on every pull request, and then builds the Docker image and
+calls the running container.
 
 ## 11. Limitations and next steps
 
@@ -525,7 +542,7 @@ week), experiment tracking, and recalibration of the probabilities on recent dat
 | Model deployment | [`predict.py`](predict.py) (FastAPI), [section 7](#7-run-the-prediction-service) |
 | Dependency and environment management | `pyproject.toml`, `uv.lock`, [section 5](#5-setup-dependencies-and-virtual-environment) |
 | Containerization | [`Dockerfile`](Dockerfile), [section 8](#8-docker) |
-| Cloud deployment | [`deploy/`](deploy), [section 9](#9-cloud-deployment-on-aws-lambda): deployment, smoke-test and teardown scripts for AWS Lambda |
+| Cloud deployment | [`deploy/`](deploy), [section 9](#9-cloud-deployment-on-aws-lambda): deployed on AWS Lambda; live URL, test-call image, and deployment, smoke-test and teardown scripts |
 
 ## 13. Data license and acknowledgements
 
