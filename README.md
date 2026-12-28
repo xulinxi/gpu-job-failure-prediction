@@ -33,7 +33,7 @@ a test call are in [section 9](#9-cloud-deployment-on-aws-lambda).*
 10. [Tests](#10-tests)
 11. [Limitations and next steps](#11-limitations-and-next-steps)
 12. [Where to find each evaluation criterion](#12-where-to-find-each-evaluation-criterion)
-13. [Data license and acknowledgements](#13-data-license-and-acknowledgements)
+13. [Licenses and acknowledgements](#13-licenses-and-acknowledgements)
 
 ## 1. Problem description
 
@@ -204,6 +204,7 @@ than half of flagging nothing or flagging everything.
 
 ```
 ├── README.md
+├── LICENSE                 MIT for the code; the data keeps CC BY 4.0 (section 13)
 ├── notebook.ipynb          data preparation, leakage audit, EDA, feature importance,
 │                           model comparison and tuning, final evaluation, threshold
 ├── features.py             feature engineering, shared by notebook, training and service
@@ -547,7 +548,10 @@ week), experiment tracking, and recalibration of the probabilities on recent dat
 | Containerization | [`Dockerfile`](Dockerfile), [section 8](#8-docker) |
 | Cloud deployment | [`deploy/`](deploy), [section 9](#9-cloud-deployment-on-aws-lambda): deployed on AWS Lambda; live URL, test-call image, and deployment, smoke-test and teardown scripts |
 
-## 13. Data license and acknowledgements
+## 13. Licenses and acknowledgements
+
+The code and documentation of this repository are released under the [MIT License](LICENSE).
+The data is not: it keeps its own license, described here.
 
 The trace is published by Alibaba Group under the
 [Creative Commons Attribution 4.0 International License](https://creativecommons.org/licenses/by/4.0/)
