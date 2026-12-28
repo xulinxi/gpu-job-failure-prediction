@@ -449,7 +449,10 @@ as locally and in the tests.
 
 ![Smoke test against the live Lambda URL](images/lambda_smoke_test.png)
 
-The first call after a quiet period takes a few seconds (cold start). In this deployment the
+Measured on this deployment: a cold start (first call after a quiet period) answered in about
+4.7 s, of which 3.6 to 3.7 s is Lambda's reported init time (two forced cold starts); the very
+first call after the deployment took about 20 s. A warm call takes about 0.15 s end to end and
+about 55 ms inside the function, with 304 MB of memory used. In this deployment the
 account's Lambda quota (10 parallel executions) was too small to reserve 5 for the function, so
 `deploy.sh` printed its warning and the account quota of 10 is the limit. The service will be
 removed with `deploy/teardown.sh` after the peer-review period; the screenshot stays as the
