@@ -27,6 +27,13 @@ export AWS_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
 export AWS_PAGER=""
 ROLE_NAME="$APP_NAME-github-deploy"
 ISSUER="token.actions.githubusercontent.com"
+# The "sub" of the token names the repository. Repositories with immutable subjects carry the
+# owner and repository ids in it (repo:owner@id/name@id), others the classic repo:owner/name.
+# GitHub reports the exact prefix; SUBJECT_PREFIX overrides it, and without the gh CLI the
+# classic form is used.
+SUBJECT_PREFIX="${SUBJECT_PREFIX:-$(gh api "repos/$GITHUB_REPO/actions/oidc/customization/sub" \
+  --jq '.sub_claim_prefix // empty' 2>/dev/null || true)}"
+SUBJECT_PREFIX="${SUBJECT_PREFIX:-repo:$GITHUB_REPO}"
 
 ACCOUNT_ID="$(aws sts get-caller-identity --query Account --output text)"
 PROVIDER_ARN="arn:aws:iam::$ACCOUNT_ID:oidc-provider/$ISSUER"
@@ -47,7 +54,7 @@ TRUST="$(cat <<JSON
   "Action": "sts:AssumeRoleWithWebIdentity",
   "Condition": {"StringEquals": {
     "$ISSUER:aud": "sts.amazonaws.com",
-    "$ISSUER:sub": "repo:$GITHUB_REPO:ref:refs/heads/$BRANCH"}}}]}
+    "$ISSUER:sub": "$SUBJECT_PREFIX:ref:refs/heads/$BRANCH"}}}]}
 JSON
 )"
 POLICY="$(cat <<JSON
