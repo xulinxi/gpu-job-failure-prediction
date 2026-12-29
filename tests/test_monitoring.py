@@ -1,4 +1,5 @@
-"""Tests of the drift measures (monitoring/drift.py) and the quality gate on the saved model.
+"""Tests of the drift measures (monitoring/drift.py), the quality gate on the saved model and the
+release gate that compares a new model with the deployed one (monitoring/release_gate.py).
 
 None of them needs the raw trace: the drift functions are checked on small made-up samples
 with known answers, and the gate reads the metrics that train.py saved.
@@ -15,6 +16,7 @@ import pytest
 
 import features as F
 from monitoring import drift as D
+from monitoring import release_gate as G
 
 ROOT = Path(__file__).resolve().parent.parent
 METRICS = json.loads((ROOT / "model" / "metrics.json").read_text())
@@ -133,3 +135,84 @@ def test_quality_gate_metrics_file_and_model_file_describe_the_same_model():
         metadata = pickle.load(f_in)["metadata"]
     for key in ("threshold", "trained_at", "train_jobs", "features", "cross_validation", "test"):
         assert metadata[key] == METRICS[key], key
+
+
+# ------------------------------------------------------------------- scheduled drift check
+
+def small_report(score_psi_of_last_week: float, features_on_alert: list[str]) -> list[dict]:
+    week = {"jobs": 1000, "failure_rate": 0.2, "failure_rate_change": 0.0, "score_psi": 0.01, "score_level": "stable",
+            "features_on_alert": []}
+    return [dict(week, week=0), dict(week, week=1, score_psi=0.9, score_level="alert"),
+            dict(week, week=2, score_psi=score_psi_of_last_week, score_level=D.level(score_psi_of_last_week),
+                 features_on_alert=features_on_alert)]
+
+
+def test_drift_check_looks_at_the_newest_week_and_fails_only_on_a_score_alert():
+    ok, message = D.check_week(small_report(0.03, []))
+    assert ok and "week 2" in message and "drift check passed" in message
+    ok, message = D.check_week(small_report(0.03, ["gpu_req", "inst_num"]))      # features alone only warn
+    assert ok and "warning: 2 feature(s)" in message and "gpu_req, inst_num" in message
+    ok, message = D.check_week(small_report(0.4, []))
+    assert not ok and "DRIFT ALERT" in message
+
+
+def test_drift_check_of_a_named_week():
+    assert not D.check_week(small_report(0.03, []), week=1)[0]
+    assert D.check_week(small_report(0.4, []), week=0)[0]
+    with pytest.raises(ValueError):
+        D.check_week(small_report(0.03, []), week=9)
+
+
+def test_drift_check_on_the_committed_report_passes_for_week_7_and_fails_for_the_burst_week():
+    report = json.loads((ROOT / "monitoring" / "drift_report.json").read_text())["weeks"]
+    assert D.check_week(report)[0]
+    assert not D.check_week(report, week=6)[0]
+
+
+# ------------------------------------------------------------------------------ release gate
+
+def changed(path: tuple[str, ...], delta: float) -> dict:
+    """A copy of the committed metrics with one number moved by delta."""
+    candidate = json.loads(json.dumps(METRICS))
+    node = candidate
+    for key in path[:-1]:
+        node = node[key]
+    node[path[-1]] += delta
+    return candidate
+
+
+def test_release_gate_allows_a_model_equal_to_the_deployed_one():
+    results = G.compare(METRICS, METRICS)
+    assert G.released(results) and len(results) == len(G.CHECKS) + len(G.MUST_MATCH)
+    assert "RELEASE ALLOWED" in G.to_markdown(results, METRICS, METRICS)
+
+
+@pytest.mark.parametrize("name, path, better, tolerance", G.CHECKS)
+def test_release_gate_tolerance_on_every_measure(name, path, better, tolerance):
+    worse = -1 if better == "higher" else 1
+    assert G.released(G.compare(changed(path, worse * tolerance * 0.5), METRICS)), "small loss is tolerated"
+    blocked = G.compare(changed(path, worse * tolerance * 1.5), METRICS)
+    assert not G.released(blocked)
+    assert [r["check"] for r in blocked if not r["passed"]] == [name]
+    assert G.released(G.compare(changed(path, -worse * tolerance * 20), METRICS)), "a better model always passes"
+
+
+def test_release_gate_blocks_models_that_cannot_be_compared():
+    other_weeks = dict(METRICS, test_weeks=[5, 6])
+    assert not G.released(G.compare(other_weeks, METRICS))
+    no_test = {key: value for key, value in METRICS.items() if key != "test"}
+    assert not G.released(G.compare(no_test, METRICS))
+    not_a_number = changed(("test", "week_7_normal", "auc"), float("nan"))
+    assert not G.released(G.compare(not_a_number, METRICS))
+
+
+def test_release_gate_command_line_exit_code_and_report(tmp_path, monkeypatch):
+    good, bad = tmp_path / "good.json", tmp_path / "bad.json"
+    good.write_text(json.dumps(METRICS))
+    bad.write_text(json.dumps(changed(("test", "week_7_normal", "auc"), -0.05)))
+    monkeypatch.setattr("sys.argv", ["release_gate.py", "--candidate", str(good), "--report", str(tmp_path / "r.md")])
+    assert G.main() == 0 and "RELEASE ALLOWED" in (tmp_path / "r.md").read_text()
+    monkeypatch.setattr("sys.argv", ["release_gate.py", "--candidate", str(bad), "--report", str(tmp_path / "r.md")])
+    assert G.main() == 1
+    report = (tmp_path / "r.md").read_text()
+    assert "RELEASE BLOCKED" in report and "**FAIL**" in report

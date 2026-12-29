@@ -13,7 +13,14 @@ if they arrived one after another and compares every week with the training week
   * label drift:  the failure rate (known only later, once the jobs have ended);
   * quality:      ROC AUC, share of flagged jobs, recall and cost per 1,000 jobs.
 
-It writes drift_report.json and drift_report.md. Weeks 0-5 are the training weeks, so their
+It writes drift_report.json and drift_report.md. With --fail-on-alert it also works as a
+scheduled check: the exit code is 2 when the predicted probabilities of the newest week (or of
+the week given with --week) have shifted beyond the alert level, so the job that runs it fails
+and its owner is notified. Shifts of single features are printed as warnings and do not fail
+the check: on this trace a few of them cross the level in almost every week.
+
+   python monitoring/drift.py --output /tmp/drift --fail-on-alert
+ Weeks 0-5 are the training weeks, so their
 quality numbers are in-sample and only weeks 6-7 say anything about unseen data.
 
 PSI = sum over bins of (share_now - share_reference) * ln(share_now / share_reference).
@@ -130,6 +137,26 @@ def weekly_report(X: pd.DataFrame, y: np.ndarray, week: np.ndarray, scores: np.n
     return report
 
 
+def check_week(report: list[dict], week: int | None = None) -> tuple[bool, str]:
+    """Is the given week (default: the newest one) free of a score alert? Returns (ok, message)."""
+    by_week = {w["week"]: w for w in report}
+    if week is None:
+        week = max(by_week)
+    if week not in by_week:
+        raise ValueError(f"week {week} is not in the report (weeks {min(by_week)} to {max(by_week)})")
+    w = by_week[week]
+    lines = [f"week {week}: score PSI {w['score_psi']:.3f} ({w['score_level']}), failure rate {w['failure_rate']:.1%} "
+             f"({w['failure_rate_change'] * 100:+.1f} points against the training weeks), {w['jobs']:,} jobs"]
+    if w["features_on_alert"]:
+        lines.append(f"warning: {len(w['features_on_alert'])} feature(s) above the alert level: "
+                     + ", ".join(w["features_on_alert"]))
+    ok = w["score_level"] != "alert"
+    lines.append("drift check passed" if ok else
+                 f"DRIFT ALERT: the predicted probabilities of week {week} have shifted (PSI >= {ALERT}); "
+                 "look at the report and consider retraining")
+    return ok, "\n".join(lines)
+
+
 def to_markdown(report: list[dict], reference_weeks: list[int], threshold: float) -> str:
     lines = [
         "# Drift report",
@@ -159,6 +186,9 @@ def main() -> None:
     parser.add_argument("--data-dir", default=str(ROOT / "data" / "raw"), help="folder with the raw trace tables")
     parser.add_argument("--model", default=str(ROOT / "model" / "model.bin"), help="model file written by train.py")
     parser.add_argument("--output", default=str(ROOT / "monitoring"), help="folder for drift_report.json and .md")
+    parser.add_argument("--fail-on-alert", action="store_true",
+                        help="exit with code 2 when the scores of the checked week are on alert")
+    parser.add_argument("--week", type=int, help="week to check with --fail-on-alert (default: the newest)")
     args = parser.parse_args()
 
     with open(args.model, "rb") as f_in:
@@ -186,6 +216,11 @@ def main() -> None:
               f"score PSI {w['score_psi']:.3f} ({w['score_level']})  AUC {w['auc']:.3f}  "
               f"features on alert: {len(w['features_on_alert'])}")
     print(f"wrote {output / 'drift_report.json'} and {output / 'drift_report.md'}")
+    if args.fail_on_alert:
+        ok, message = check_week(report, args.week)
+        print(message)
+        if not ok:
+            sys.exit(2)
 
 
 if __name__ == "__main__":

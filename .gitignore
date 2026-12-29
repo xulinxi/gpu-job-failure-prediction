@@ -14,3 +14,5 @@ __pycache__/
 mlruns/
 mlartifacts/
 mlflow.db
+# candidate models written by the retraining commands in the README
+candidate/

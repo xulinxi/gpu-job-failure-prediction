@@ -1,0 +1,79 @@
+# Scheduled retraining and monitoring. Once a week, and on demand from the Actions tab:
+#   1. download the trace (cached between runs) and train a candidate model from scratch
+#   2. release gate: compare the candidate with the committed model, which is the one deployed
+#   3. drift check: have the inputs and the scores of the newest week moved away from the
+#      training weeks?
+# The candidate, the gate report and the drift report are kept as artifacts of the run.
+#
+# A blocked candidate or a drift alert fails the run, and GitHub then notifies the repository
+# owner by email (Settings > Notifications > Actions). That email is the alert: the workflow
+# needs no secret, no cloud account and no address in the repository.
+#
+# The workflow never commits and never deploys. Releasing a candidate is a decision for a
+# person: download the artifact, run ./deploy/release.sh on it, commit, run ./deploy/deploy.sh.
+name: Retrain and monitor
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"     # Mondays 06:17 UTC
+  workflow_dispatch:
+    inputs:
+      drift_week:
+        description: "Week to check for drift (empty = the newest; 6 is the burst week and shows a failing check)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  retrain:
+    name: Retrain, release gate, drift check
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.7.19"
+      - name: Install the locked dependencies
+        run: uv sync --frozen
+      - name: Cache the trace
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: data/raw
+          key: trace-${{ hashFiles('download_data.py') }}
+      - name: Download and verify the trace
+        run: uv run --frozen python download_data.py
+      - name: Train a candidate model
+        run: uv run --frozen python train.py --output candidate/model.bin --test-cases candidate/api_cases.json
+      - name: Release gate (candidate against the deployed model)
+        run: |
+          set -o pipefail
+          uv run --frozen python monitoring/release_gate.py --candidate candidate/metrics.json \
+            --report candidate/gate_report.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Drift check (deployed model, newest week)
+        if: always()
+        env:
+          DRIFT_WEEK: ${{ inputs.drift_week }}
+        run: |
+          case "$DRIFT_WEEK" in
+            "") week_option=() ;;
+            *[!0-9]*) echo "drift_week must be a number" >&2; exit 1 ;;
+            *) week_option=(--week "$DRIFT_WEEK") ;;
+          esac
+          set +e
+          uv run --frozen python monitoring/drift.py --output candidate/drift --fail-on-alert "${week_option[@]}" \
+            | tee drift_check.txt
+          status=${PIPESTATUS[0]}
+          set -e
+          { echo; echo '```'; tail -n 4 drift_check.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
+      - name: Keep the candidate and the reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: candidate-${{ github.run_id }}
+          path: candidate/
+          retention-days: 14

@@ -215,7 +215,8 @@ than half of flagging nothing or flagging everything.
 ├── web/index.html          page for people: check a job, see what drives the risk, dashboard
 ├── monitoring/
 │   ├── drift.py            drift report: weekly PSI of inputs and scores, failure rate, quality
-│   └── drift_report.md     its output for the eight weeks of the trace (also as .json)
+│   ├── drift_report.md     its output for the eight weeks of the trace (also as .json)
+│   └── release_gate.py     compares a newly trained model with the deployed one
 ├── experiments/
 │   └── track_mlflow.py     logs the validation runs and the committed model to a local MLflow store
 ├── model/
@@ -223,11 +224,13 @@ than half of flagging nothing or flagging everything.
 │   └── metrics.json        cross-validation and test metrics of the saved model
 ├── tests/                  unit tests (features, point-in-time logic, API, explanation and
 │                           page, threshold, download)
-├── .github/workflows/      CI workflow: tests, Docker build and smoke test, configured for
-│                           pushes to main and for pull requests
+├── .github/workflows/      ci.yml: tests, Docker build and smoke test on pushes to main and on
+│                           pull requests; retrain.yml: weekly retraining, release gate and
+│                           drift check
 ├── Dockerfile
 ├── .dockerignore           only the files the image needs are sent to the build
-├── deploy/                 AWS Lambda deployment, smoke test and teardown scripts
+├── deploy/                 AWS Lambda deployment, smoke test and teardown scripts; release.sh
+│                           promotes a retrained model if it passes the gate and the tests
 ├── images/                 figures used in this README
 ├── pyproject.toml          dependencies
 ├── uv.lock                 exact locked versions
@@ -550,7 +553,7 @@ uv run pytest
 | `tests/test_api.py` | Health check; the three documented examples return the documented answers, and `/openapi.json` carries them; validation errors, including NaN, Infinity and broken Unicode, and the size of the 422 answer; one task per role; spelling and unseen values of the categorical inputs; the `history_source` labels; direction of the predictions; and **request features and model**: for 30 real jobs from the test weeks, sent together with their offline history values, the API must return the probability that was computed offline (difference of at most 0.000002). |
 | `tests/test_train.py` | The cost function and the choice of the threshold on a toy example with exact values; cross-validation is an expanding window: it trains on all weeks before the validation week, never on the test weeks, and keeps rows, labels and predictions together. The final fit and the hold-out evaluation in `train.py` are not unit-tested: they are checked by running `train.py` (section 6). |
 | `tests/test_explain.py` | The explanation is exact: the intercept plus the 27 contributions reproduces the log-odds scikit-learn predicts, and `/explain` returns the same prediction as `/predict`; every model feature appears once; a numeric feature at its training mean contributes 0; a value the model never saw is scored as the encoder's "infrequent" category; `/explain` rejects what `/predict` rejects; `/model-info` equals `model/metrics.json`; the page is self-contained (no external hosts), writes answers as text, and its history fields and defaults match the service. |
-| `tests/test_monitoring.py` | The drift measures on made-up samples with known answers: PSI against a hand calculation, empty bins, a feature that is mostly zero, values outside the reference range, new categories, and a weekly report that flags the one week that differs; the committed drift report repeats the saved test metrics. The quality gate described below. |
+| `tests/test_monitoring.py` | The drift measures on made-up samples with known answers: PSI against a hand calculation, empty bins, a feature that is mostly zero, values outside the reference range, new categories, and a weekly report that flags the one week that differs; the committed drift report repeats the saved test metrics. A scheduled drift check that fails only on a score alert of the checked week. The quality gate described below. The release gate: a model equal to the deployed one passes, a loss within the tolerance passes and a larger loss is blocked on every measure, a better model always passes, and models evaluated differently or with missing numbers are blocked. |
 | `tests/test_download.py` | Checksum verification of the archive and of the table inside it, extraction into the data folder only, and the fall-back to the mirror when the official download fails or is incomplete (the real download function runs against a fake network). Nothing is downloaded. |
 
 The tests need neither the raw data nor a retraining run: they use the committed model and example
@@ -558,10 +561,10 @@ requests. A GitHub Actions workflow ([`.github/workflows/ci.yml`](.github/workfl
 them on every push to `main` and on every pull request, and then builds the Docker image and
 calls the running container.
 
-### Beyond the course requirements: quality gate, drift report, experiment tracking
+### Beyond the course requirements: quality gate, drift report, experiment tracking, retraining loop
 
-Three small additions that a service like this needs once it is retrained and watched over time.
-None of them changes the model or the API.
+Additions that a service like this needs once it is retrained and watched over time. None of
+them changes the model or the API.
 
 **Quality gate (model regression test).** [`tests/test_monitoring.py`](tests/test_monitoring.py)
 reads `model/metrics.json` and fails if a retrained model is clearly worse than the committed
@@ -603,6 +606,46 @@ The three strengths it compares by default give mean AUCs of 0.9120 (C = 0.01), 
 the committed model) and 0.9126 (C = 1): the choice of C hardly matters here. The runs are
 stored in a local SQLite file that is not committed.
 
+**Retraining loop: release gate, scheduled retraining, drift alert.** The pieces above are tied
+together so that a new model reaches the service only after two checks.
+
+```
+weekly schedule ──> train a candidate ──> release gate ──> drift check ──> artifacts + email on failure
+                                              │
+a person decides ──> ./deploy/release.sh ──> gate again + tests ──> commit ──> ./deploy/deploy.sh ──> smoke test
+```
+
+* **Release gate.** [`monitoring/release_gate.py`](monitoring/release_gate.py) compares a
+  candidate with the committed model, which is the one deployed, and exits with an error if
+  the candidate is worse by more than a small tolerance: 0.005 on the cross-validated AUC, 0.01
+  on the AUC of the normal test week and without the largest user, 0.005 on the Brier score, 10
+  on the cost per 1,000 jobs. The quality gate above uses fixed floors; this one answers the
+  question that matters for a release, "is it worse than what is running?".
+* **Scheduled retraining.** [`.github/workflows/retrain.yml`](.github/workflows/retrain.yml)
+  runs every Monday and on demand: it downloads the trace, trains a candidate from scratch,
+  runs the release gate and keeps the candidate and the reports as artifacts of the run.
+* **Scheduled drift check with an alert.** The same workflow runs
+  `monitoring/drift.py --fail-on-alert`, which fails when the predicted probabilities of the
+  newest week have shifted beyond the alert level. A failed run makes GitHub email the
+  repository owner, so no mail service, secret or address is needed. Shifts of single features
+  are only printed as warnings, because a few of them cross the level in almost every week.
+* **Release.** `./deploy/release.sh candidate` runs the gate again, replaces the committed
+  model, runs all tests against it and puts the old model back if they fail. Committing and
+  `./deploy/deploy.sh` stay manual on purpose: the workflow holds no cloud credentials, and a
+  person looks at the comparison before a model goes live.
+
+```bash
+uv run python train.py --output candidate/model.bin --test-cases candidate/api_cases.json
+uv run python monitoring/release_gate.py --candidate candidate/metrics.json    # exit code 1 = blocked
+uv run python monitoring/drift.py --output candidate/drift --fail-on-alert     # exit code 2 = alert
+./deploy/release.sh candidate
+```
+
+What this does and does not show: the trace is a fixed recording, so every scheduled run trains
+the same model and the gate reports a tie; the blocked path is exercised by the tests and by
+running the drift check on the burst week (`--week 6`, or the `drift_week` input of the
+workflow). With a live source of new jobs the same loop would see real change.
+
 ## 11. Limitations and next steps
 
 * **One cluster, two months.** One user submits 29.5% of the jobs used for modelling, so results
@@ -621,10 +664,11 @@ stored in a local SQLite file that is not committed.
   these counters up to date in a feature store, and would have to prove that its online counters
   equal the offline ones: the tests here pin the request features and the model, not that.
 
-Next steps for a production version: live history counters, scheduled retraining, and
-recalibration of the probabilities on recent data. The drift report and the experiment tracking
-of section 10 are offline building blocks for that: a production system would run the drift
-checks on the requests it actually receives and let an alert trigger the retraining.
+Next steps for a production version: live history counters, new data arriving every week, and
+recalibration of the probabilities on recent data. The drift report, the experiment
+tracking and the retraining loop of section 10 are the building blocks for that: a production system
+would feed them the requests it actually receives instead of a fixed recording, and could then
+let a passed gate deploy on its own, for example to a small share of the traffic first.
 
 ## 12. Where to find each evaluation criterion
 
