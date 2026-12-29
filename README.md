@@ -259,6 +259,9 @@ than half of flagging nothing or flagging everything.
 │   ├── paired.py           intervals from resampling users, paired differences
 │   ├── diagnostics.py      calibration in fixed bins, ranking inside a user, coverage
 │   ├── diagnostics_report.md   its output (also as .json)
+│   ├── ab_test.py          simulated A/B test of model against rule, with A/A check (+ report)
+│   ├── label_free.py       AUC estimated without outcomes, checked on past weeks (+ report)
+│   ├── live_metrics.py     requests, errors and answer time of the live service as a table
 │   ├── replay.py           replays the trace week by week and compares update policies
 │   └── replay_report.md    its output (also as .json)
 ├── experiments/
@@ -266,6 +269,8 @@ than half of flagging nothing or flagging everything.
 ├── model/
 │   ├── model.bin           trained pipeline + threshold + history snapshot (written by train.py)
 │   └── metrics.json        cross-validation and test metrics of the saved model
+├── sql/                    the trace analysed in SQL with DuckDB: views.sql, queries/, run.py,
+│                           report.md; live_requests.py/.sql for the live request log
 ├── tests/                  unit tests (features, point-in-time logic, API, explanation and
 │                           page, request log, threshold, download)
 ├── .github/workflows/      ci.yml: tests, Docker build and smoke test on pushes to main and on
@@ -614,6 +619,8 @@ uv run pytest
 | `tests/test_train.py` | The cost function and the choice of the threshold on a toy example with exact values; cross-validation is an expanding window: it trains on all weeks before the validation week, never on the test weeks, and keeps rows, labels and predictions together. The final fit and the hold-out evaluation in `train.py` are not unit-tested: they are checked by running `train.py` (section 6). |
 | `tests/test_explain.py` | The explanation is exact: the intercept plus the 27 contributions reproduces the log-odds scikit-learn predicts, and `/explain` returns the same prediction as `/predict`; every model feature appears once; a numeric feature at its training mean contributes 0; a value the model never saw is scored as the encoder's "infrequent" category; `/explain` rejects what `/predict` rejects; `/model-info` equals `model/metrics.json`; the page is self-contained (no external hosts), writes answers as text, and its history fields and defaults match the service. |
 | `tests/test_monitoring.py` | The drift measures on made-up samples with known answers: PSI against a hand calculation, empty bins, a feature that is mostly zero, values outside the reference range, new categories, and a weekly report that flags the one week that differs; the committed drift report repeats the saved test metrics. A scheduled drift check that fails only on a score alert of the checked week. The quality gate described below. The release gate: a model equal to the deployed one passes, a loss within the tolerance passes and a larger loss is blocked on every measure, a better model always passes, and models evaluated differently or with missing numbers are blocked. |
+| `tests/test_sql.py` | The job table built in SQL equals the one built by `features.py` on a made-up trace (same jobs, labels, weeks, time the outcome became known); the point-in-time feature in SQL equals the pandas feature for every job, and differs from the leaky version; every query runs; on the real trace the published counts come out. |
+| `tests/test_ab_and_monitoring.py` | On made-up users with a known answer: the checked share is exactly the budget; an A/A test has no true difference and few false alarms; the better score wins and the estimate is unbiased; the shadow comparison is at least twice as precise; one very large user inflates the noise and breaks the intervals. The label-free AUC equals the real one for calibrated probabilities and is fooled when outcomes stop following the scores. The monitoring script watches what the caller sees, never alarms on missing data, and teardown removes everything it creates. |
 | `tests/test_diagnostics.py` | Resampling takes whole users and is reproducible; the interval is wider than when jobs are treated as independent; the paired comparison says worse, better or no relevant difference on made-up models, and a tiny but consistent difference does not block because of the margin; the release gate follows the paired result; calibration bins; AUC inside a user; the committed diagnostics belong to the committed model. |
 | `tests/test_request_log.py` | The request log against a fake table: nothing is logged without a table; the answers are byte for byte the same with and without the log; an entry holds the outcome and coarse facts but never the user or group id; rejected requests are not logged; `/recent-requests` is newest first, summarised and bounded; a broken table never breaks a prediction. |
 | `tests/test_download.py` | Checksum verification of the archive and of the table inside it, extraction into the data folder only, and the fall-back to the mirror when the official download fails or is incomplete (the real download function runs against a fake network). Nothing is downloaded. |
@@ -802,7 +809,134 @@ budgets):
 uv run python monitoring/replay.py       # needs the raw trace, about 20 seconds
 ```
 
+### SQL, a simulated A/B test, quality without outcomes, live monitoring
+
+Four additions made after the submission. None of them changes the model or what the service
+answers.
+
+**The trace in SQL** ([`sql/`](sql/), results in [`sql/report.md`](sql/report.md)). DuckDB reads
+the raw CSV files directly; eight queries answer the questions of section 2 and 3 again in SQL
+(joins, window functions, `QUALIFY`, conditional aggregation, percentiles). The one that
+matters is [`07_point_in_time_feature.sql`](sql/queries/07_point_in_time_feature.sql): the
+user's failure rate of the last 7 days *as it was known at submission*, where the whole point
+is one join condition (`e.known_at < q.start_time`, not `e.start_time < q.start_time`). The
+tests run the SQL and `features.py` on the same made-up trace and require equal values, and on
+the real trace the SQL reproduces the published counts (968,259 jobs, 57,591 without a final
+status, 29.5% from one user). Query 4 shows the burst week in one table: that week the largest
+user submits 108,366 jobs and 78% of them fail, while everyone else stays at 15%.
+
+```bash
+uv run python sql/run.py                  # needs the raw trace, a few seconds
+```
+
+**A simulated A/B test** ([`monitoring/ab_test.py`](monitoring/ab_test.py),
+[report](monitoring/ab_test_report.md)). Question: if 10% of the jobs get a pre-flight check,
+does choosing them with the model prevent more failures than choosing them with the rule? It is
+a simulation and says so: the trace does not record what a check would change, so "a check
+prevents 50% of the failures among checked jobs" is an assumption (25% and 100% are also
+shown). Jobs, outcomes and rankings are real. Because both policies can be applied to every job,
+the true difference is known (10.2 fewer failures per 1,000 jobs on the normal week), and the
+test designs can be judged by how often they find it, over 1,000 random assignments of users
+(100 when jobs are randomised):
+
+| Design (normal week) | Typical estimate (5th to 95th percentile) | Ships the model | False alarms in an A/A test |
+|---|---|---|---|
+| Randomise users, compare the arms | -80 to +58 | 20% | 22% (should be 5%) |
+| The same without the largest user | -75 to +48 | 6% | 3% |
+| Randomise users, and rank the treatment arm's jobs with the rule as well ("shadow") | -15 to -9 | 92% | n/a |
+| Randomise jobs | -14 to -7 | 100% | 6% |
+
+What this shows: (1) the textbook design fails here. Users differ so much in how often their
+jobs fail that the arms differ by chance far more than the policies do; it would take about 140
+such weeks to find the effect. (2) One user with 29.5% of the jobs breaks the statistics
+themselves: the A/A test raises a false alarm 22% of the time, and in the burst week, where
+that user is 56% of the traffic, every single interval misses the truth. An A/A test before
+the real one is how this is caught. (3) Randomising jobs is precise but answers a different
+question: it assumes users do not react to their jobs being checked. (4) Ranking the
+treatment arm's jobs with the rule as well ("shadow") removes the noise, because the users' own
+failure rates cancel; this is the idea of the paired release gate above. But be clear about
+what it measures: only which policy *picks* better jobs. It needs no experiment at all, and
+the effect of a check is plugged in, not measured (it ships the model 92% of the time whatever
+effect is assumed). Whether checks prevent anything, and whether users change their behaviour,
+can only come from comparing the arms, and that comparison is the one without power here. So the
+honest conclusion is a split: decide *model or rule* offline on the same jobs, and plan the
+live experiment for the one thing it alone can measure, the effect of checking, with a metric
+that does not carry the users' base rates (for example failures among the checked jobs only),
+with an A/A run first and with the largest user handled separately.
+
+```bash
+uv run python monitoring/ab_test.py       # needs the raw trace, about 10 minutes on one core
+```
+
+**Quality without outcomes** ([`monitoring/label_free.py`](monitoring/label_free.py),
+[report](monitoring/label_free_report.md)). The live service never learns whether a job failed.
+Confidence-based performance estimation (CBPE, documented by the open-source library
+[NannyML](https://nannyml.readthedocs.io/en/main/how_it_works/performance_estimation.html))
+rests on one idea: a calibrated probability already says how likely each answer is right, so
+the expected value of a metric can be computed from the scores alone. NannyML builds an
+expected confusion matrix per threshold; this project computes the expected AUC directly as
+the weighted share of correctly ordered pairs, in about 20 lines, and checks it on past weeks,
+where the truth is known:
+
+| Week | AUC estimated without outcomes | Real AUC | Error |
+|---|---|---|---|
+| 3 | 0.910 | 0.886 | +0.024 |
+| 4 | 0.898 | 0.909 | -0.011 |
+| 5 | 0.904 | 0.899 | +0.004 |
+| 6 (burst) | 0.944 | 0.959 | -0.015 |
+| 7 | 0.889 | 0.854 | +0.035 |
+
+The estimate is within 0.035 every week (0.018 on average), about as large as the uncertainty
+of a week's real AUC. So it is a usable early signal ("the model is somewhere near 0.9, not at
+0.6") days before outcomes arrive, and not precise enough to decide a release. It is most wrong
+in week 7, right after the burst, and too optimistic there: the method assumes that the relation
+between features and outcome did not change, and the tests show that it cannot notice when it
+does.
+
+```bash
+uv run python monitoring/label_free.py    # needs the raw trace, about 30 seconds
+```
+
+**Live monitoring** ([`deploy/monitoring.sh`](deploy/monitoring.sh)). One CloudWatch dashboard
+(requests, error rate, answer time as median, p95 and slowest, run time inside the function,
+writes to the request log) and three alarms, built only from metrics AWS records for a function
+URL anyway, so the function and its image are untouched. Three choices worth explaining:
+the error alarm counts HTTP 5xx answers as the caller saw them (`Url5xxCount`), because
+Lambda's own `Errors` metric stays at zero when the app answers 500; the latency alarm
+watches the median over 15 minutes, because a cold start takes 5 to 7 seconds and happens
+after every idle period; and missing data counts as healthy, because no traffic is the normal
+state of this service. [`monitoring/live_metrics.py`](monitoring/live_metrics.py) writes the
+same numbers as a table. What none of this watches is whether the predictions are right; that
+is what the drift report, the estimate above and the replay are for.
+
+Created on 2026-12-29: the dashboard and the three alarms exist in the account, and the alert
+path was exercised with `./deploy/monitoring.sh test`, which sets the error alarm to ALARM by
+hand (the service itself was not broken to test it, so a real 5xx reaching the alarm is not
+demonstrated). The alarms notify by email through an SNS topic. The first table
+([`monitoring/live_metrics.md`](monitoring/live_metrics.md)): 162 requests in two days, none
+answered with a server error, 4 rejected as invalid, median answer time 23 to 74 ms inside AWS,
+slowest 20 to 29 seconds on first requests after a deployment. Almost all of that traffic is
+this project's own checks.
+
+The request log is covered in SQL as well ([`sql/live_requests.py`](sql/live_requests.py),
+[result](sql/live_requests_report.md)): 68 logged predictions, 65% flagged, 13 distinct answers.
+That last number says what the data is: the same example jobs sent again and again by smoke
+tests. It proves the path from a live request to a SQL result, nothing about real users.
+
 ### Related work
+
+* **Performance without labels.** CBPE assumes calibrated probabilities and no concept drift
+  (see above). A follow-up by NannyML's authors, "Estimating Model Performance Under Covariate
+  Shift Without Labels" (Białek, Kivimäki, Kuberski, Perrakis,
+  [arXiv 2401.08348](https://arxiv.org/abs/2401.08348)), proposes PAPE, which learns the
+  correction for covariate shift from data. Neither can see a changed relation between
+  features and outcome, which is what happened in this trace after the burst week.
+* **Reusing old models instead of retraining.** "Can We Recycle Our Old Models? An Empirical
+  Evaluation of Model Selection Mechanisms for AIOps Solutions" (Lyu, Li, Li, Hassan,
+  [arXiv 2505.02961](https://arxiv.org/abs/2505.02961)) reports, on traces from Google and
+  Alibaba and on disk data, that choosing among previously built models, preferring recent
+  ones, can beat periodic retraining. The replay above only ever keeps one model; keeping a
+  small pool and choosing per week is a natural extension.
 
 * **Model update strategies on this trace.** A study of how to keep AIOps models up to date
   ([arXiv 2311.03213](https://arxiv.org/pdf/2311.03213)) compares keeping an old model, periodic
@@ -833,8 +967,8 @@ uv run python monitoring/replay.py       # needs the raw trace, about 20 seconds
   0.66). Use the output to decide which jobs get a cheap check first, not as a literal
   probability at the top end.
 * **No ground truth comes back.** The live service logs what it answered, but nobody reports
-  whether a job failed, so accuracy in production cannot be monitored, only the inputs and the
-  answers.
+  whether a job failed, so accuracy in production cannot be measured, only estimated from the
+  scores (section 10: within about 0.035 AUC on past weeks, and blind to a changed world).
 * **The label is a status, not a cause.** The model cannot tell a bug in the user's code from an
   infrastructure problem.
 * **Users without recent history are the weak spot.** For jobs of a user with no outcome known

@@ -20,6 +20,7 @@ echo "  ECR repository and all images: $APP_NAME"
 echo "  IAM roles: $ROLE_NAME and, if deploy/github_deploy_role.sh was used, $DEPLOY_ROLE_NAME"
 echo "  DynamoDB table with the request log: $TABLE_NAME"
 echo "  Log group: $LOG_GROUP"
+echo "  CloudWatch dashboard and alarms, and the alert topic, if deploy/monitoring.sh was used"
 if [ "${1:-}" != "--yes" ]; then
   read -r -p "Type the name '$APP_NAME' to continue: " answer
   [ "$answer" = "$APP_NAME" ] || { echo "cancelled"; exit 1; }
@@ -32,7 +33,7 @@ run() {  # "not found" means there is nothing to delete; any other error is repo
   local out
   if out="$("$@" 2>&1)"; then return 0; fi
   case "$out" in
-    *ResourceNotFoundException*|*NoSuchEntity*|*RepositoryNotFoundException*)
+    *ResourceNotFound*|*NoSuchEntity*|*RepositoryNotFoundException*|*DashboardNotFoundError*)
       echo "  (nothing to delete)"; missing=$((missing + 1)) ;;
     *) echo "  FAILED: $out" >&2; failed=1 ;;
   esac
@@ -42,6 +43,9 @@ run aws lambda delete-function --function-name "$APP_NAME"
 run aws logs delete-log-group --log-group-name "$LOG_GROUP"
 run aws ecr delete-repository --repository-name "$APP_NAME" --force
 missing_in_region=$missing   # the four calls above look in $AWS_REGION only; IAM (below) is global
+run aws cloudwatch delete-alarms --alarm-names "$APP_NAME-server-errors" "$APP_NAME-slow-answers" "$APP_NAME-throttled"
+run aws cloudwatch delete-dashboards --dashboard-names "$APP_NAME"
+run aws sns delete-topic --topic-arn "arn:aws:sns:$AWS_REGION:$ACCOUNT_ID:$APP_NAME-alerts"
 run aws dynamodb delete-table --table-name "$TABLE_NAME" --query TableDescription.TableStatus --output text
 run aws iam delete-role-policy --role-name "$ROLE_NAME" --policy-name request-log
 run aws iam delete-role-policy --role-name "$DEPLOY_ROLE_NAME" --policy-name deploy

@@ -1,0 +1,44 @@
+{
+  "weeks": [
+    {
+      "week": 3,
+      "jobs": 95720,
+      "estimated_auc": 0.9101567653829892,
+      "real_auc": 0.8861223254317893,
+      "estimated_failure_rate": 0.14466578713008166,
+      "real_failure_rate": 0.14021103217718345
+    },
+    {
+      "week": 4,
+      "jobs": 99501,
+      "estimated_auc": 0.8978335175425632,
+      "real_auc": 0.9086697897630804,
+      "estimated_failure_rate": 0.19437051113912748,
+      "real_failure_rate": 0.20614868192279476
+    },
+    {
+      "week": 5,
+      "jobs": 120876,
+      "estimated_auc": 0.9035937368029474,
+      "real_auc": 0.8992048352760152,
+      "estimated_failure_rate": 0.21954941999306546,
+      "real_failure_rate": 0.21501373308183594
+    },
+    {
+      "week": 6,
+      "jobs": 191793,
+      "estimated_auc": 0.9438452451460523,
+      "real_auc": 0.9591643769916838,
+      "estimated_failure_rate": 0.474767608740729,
+      "real_failure_rate": 0.5065774037634324
+    },
+    {
+      "week": 7,
+      "jobs": 113887,
+      "estimated_auc": 0.8889634732505981,
+      "real_auc": 0.8540814102291088,
+      "estimated_failure_rate": 0.2101857996852593,
+      "real_failure_rate": 0.17482241168877924
+    }
+  ]
+}
