@@ -12,7 +12,7 @@ before GPU time is wasted.
 | Task | Binary classification: will the job end with status `Failed`? |
 | Final model | Logistic regression on 27 features, chosen with time-based cross-validation |
 | Result on unseen weeks | ROC AUC 0.943 on all test jobs, 0.854 on a normal week, against 0.759 for a single-feature rule (ranking jobs by the job group's recent failure rate) |
-| Service | FastAPI and Docker; deployed on AWS Lambda (container image behind a Function URL): [live docs](https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/docs) |
+| Service | FastAPI and Docker; deployed on AWS Lambda (container image behind a Function URL): [page for people](https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/ui), [live docs](https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/docs) |
 
 ![Architecture](images/architecture.png)
 
@@ -481,6 +481,7 @@ client ──HTTPS──▶ Lambda Function URL ──▶ Lambda (container imag
 Deployed with `deploy/deploy.sh` on 2026-12-28 (region `us-east-1`):
 
 * Service URL: <https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws>
+* Page for people (check a job, explanation, dashboard): <https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/ui>
 * Interactive docs: <https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/docs>
 
 ```bash
@@ -495,8 +496,8 @@ as locally and in the tests.
 
 Measured on this deployment: a cold start (first call after a quiet period) answered in about
 4.7 s, of which 3.6 to 3.7 s is Lambda's reported init time (two forced cold starts); the very
-first call after the deployment took about 20 s. A warm call takes about 0.15 s end to end and
-about 55 ms inside the function, with 304 MB of memory used. In this deployment the
+first call after each of the two deployments took 20 to 26 s. A warm call takes about 0.15 s end to end and
+about 55 ms inside the function, with about 305 MB of memory used. In this deployment the
 account's Lambda quota (10 parallel executions) was too small to reserve 5 for the function, so
 `deploy.sh` printed its warning and the account quota of 10 is the limit. The service will be
 removed with `deploy/teardown.sh` after the peer-review period; the screenshot stays as the
