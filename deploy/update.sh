@@ -55,5 +55,9 @@ aws lambda update-function-code --function-name "$APP_NAME" --image-uri "$PREVIO
   --query LastUpdateStatus --output text
 aws lambda wait function-updated-v2 --function-name "$APP_NAME"
 ./deploy/smoke_test.sh "$URL" || echo "WARNING: the previous image does not pass the smoke test either" >&2
+# Remove the failed image: the repository keeps only its two newest images, and a row of failed
+# attempts must not push the image that is running out of it.
+aws ecr batch-delete-image --repository-name "$APP_NAME" --image-ids imageTag="$TAG" \
+  --query 'length(imageIds)' --output text >/dev/null || echo "WARNING: could not delete the failed image $TAG" >&2
 echo "ROLLED BACK: the service runs the previous image again" >&2
 exit 1

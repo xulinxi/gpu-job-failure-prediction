@@ -1,0 +1,477 @@
+{
+  "first_model_trained_on": [
+    0,
+    1
+  ],
+  "decision_weeks": [
+    3,
+    4,
+    5,
+    6
+  ],
+  "rules": {
+    "stop_score_psi": 0.25,
+    "auc_tolerance": 0.01,
+    "brier_tolerance": 0.005
+  },
+  "decisions": [
+    {
+      "end_of_week": 3,
+      "serves_week": 4,
+      "judged_jobs": 94364,
+      "candidate_trained_on": [
+        0,
+        2
+      ],
+      "candidate_train_jobs": 288395,
+      "gated": {
+        "serving_trained_on": [
+          0,
+          1
+        ],
+        "decision": "replace",
+        "score_psi": 0.02711519418552215,
+        "serving_auc": 0.886296059823353,
+        "candidate_auc": 0.8868327821620646,
+        "serving_brier": 0.07458797180530344,
+        "candidate_brier": 0.07475949066086035
+      },
+      "gated_no_stop": {
+        "serving_trained_on": [
+          0,
+          1
+        ],
+        "decision": "replace",
+        "score_psi": 0.02711519418552215,
+        "serving_auc": 0.886296059823353,
+        "candidate_auc": 0.8868327821620646,
+        "serving_brier": 0.07458797180530344,
+        "candidate_brier": 0.07475949066086035
+      }
+    },
+    {
+      "end_of_week": 4,
+      "serves_week": 5,
+      "judged_jobs": 98631,
+      "candidate_trained_on": [
+        0,
+        3
+      ],
+      "candidate_train_jobs": 384115,
+      "gated": {
+        "serving_trained_on": [
+          0,
+          2
+        ],
+        "decision": "replace",
+        "score_psi": 0.018926987914941046,
+        "serving_auc": 0.9101135739802496,
+        "candidate_auc": 0.9101970907528665,
+        "serving_brier": 0.08316375891337197,
+        "candidate_brier": 0.08324385061906585
+      },
+      "gated_no_stop": {
+        "serving_trained_on": [
+          0,
+          2
+        ],
+        "decision": "replace",
+        "score_psi": 0.018926987914941046,
+        "serving_auc": 0.9101135739802496,
+        "candidate_auc": 0.9101970907528665,
+        "serving_brier": 0.08316375891337197,
+        "candidate_brier": 0.08324385061906585
+      }
+    },
+    {
+      "end_of_week": 5,
+      "serves_week": 6,
+      "judged_jobs": 119870,
+      "candidate_trained_on": [
+        0,
+        4
+      ],
+      "candidate_train_jobs": 483616,
+      "gated": {
+        "serving_trained_on": [
+          0,
+          3
+        ],
+        "decision": "replace",
+        "score_psi": 0.018975604968066676,
+        "serving_auc": 0.8996859561162657,
+        "candidate_auc": 0.903872176745641,
+        "serving_brier": 0.09543800604261495,
+        "candidate_brier": 0.0916695148538988
+      },
+      "gated_no_stop": {
+        "serving_trained_on": [
+          0,
+          3
+        ],
+        "decision": "replace",
+        "score_psi": 0.018975604968066676,
+        "serving_auc": 0.8996859561162657,
+        "candidate_auc": 0.903872176745641,
+        "serving_brier": 0.09543800604261495,
+        "candidate_brier": 0.0916695148538988
+      }
+    },
+    {
+      "end_of_week": 6,
+      "serves_week": 7,
+      "judged_jobs": 190345,
+      "candidate_trained_on": [
+        0,
+        5
+      ],
+      "candidate_train_jobs": 604492,
+      "gated": {
+        "serving_trained_on": [
+          0,
+          4
+        ],
+        "decision": "stop",
+        "score_psi": 0.7596948130686951,
+        "serving_auc": 0.9597240426308649,
+        "candidate_auc": 0.9611881930850624,
+        "serving_brier": 0.08079855927329854,
+        "candidate_brier": 0.07595165798617472
+      },
+      "gated_no_stop": {
+        "serving_trained_on": [
+          0,
+          4
+        ],
+        "decision": "replace",
+        "score_psi": 0.7596948130686951,
+        "serving_auc": 0.9597240426308649,
+        "candidate_auc": 0.9611881930850624,
+        "serving_brier": 0.08079855927329854,
+        "candidate_brier": 0.07595165798617472
+      }
+    }
+  ],
+  "weeks": [
+    {
+      "week": 4,
+      "jobs": 99501,
+      "failure_rate": 0.20614868192279476,
+      "policies": {
+        "never": {
+          "trained_on": [
+            0,
+            1
+          ],
+          "auc": 0.9058747339180051,
+          "capture_5": 0.21982254290171607,
+          "capture_10": 0.4098576443057722,
+          "capture_20": 0.7124609984399376
+        },
+        "always": {
+          "trained_on": [
+            0,
+            3
+          ],
+          "auc": 0.9088708053807093,
+          "capture_5": 0.22269890795631825,
+          "capture_10": 0.41829173166926675,
+          "capture_20": 0.7147035881435257
+        },
+        "gated": {
+          "trained_on": [
+            0,
+            2
+          ],
+          "auc": 0.9086697897630804,
+          "capture_5": 0.22284516380655225,
+          "capture_10": 0.41609789391575663,
+          "capture_20": 0.7153861154446178
+        },
+        "gated_no_stop": {
+          "trained_on": [
+            0,
+            2
+          ],
+          "auc": 0.9086697897630804,
+          "capture_5": 0.22284516380655225,
+          "capture_10": 0.41609789391575663,
+          "capture_20": 0.7153861154446178
+        }
+      },
+      "baselines": {
+        "group_rule": {
+          "auc": 0.795351766801432,
+          "capture_5": 0.16146645865834633,
+          "capture_10": 0.21660491419656785,
+          "capture_20": 0.38821177847113886
+        },
+        "random": {
+          "auc": 0.5,
+          "capture_5": 0.05,
+          "capture_10": 0.1,
+          "capture_20": 0.2
+        }
+      }
+    },
+    {
+      "week": 5,
+      "jobs": 120876,
+      "failure_rate": 0.21501373308183594,
+      "policies": {
+        "never": {
+          "trained_on": [
+            0,
+            1
+          ],
+          "auc": 0.8983480743912399,
+          "capture_5": 0.20842631781454404,
+          "capture_10": 0.36756444786456327,
+          "capture_20": 0.6617545209696037
+        },
+        "always": {
+          "trained_on": [
+            0,
+            4
+          ],
+          "auc": 0.9036274101409085,
+          "capture_5": 0.21088880338591767,
+          "capture_10": 0.37833782223932283,
+          "capture_20": 0.6894574836475568
+        },
+        "gated": {
+          "trained_on": [
+            0,
+            3
+          ],
+          "auc": 0.8992048352760152,
+          "capture_5": 0.20958060792612543,
+          "capture_10": 0.3739130434782609,
+          "capture_20": 0.6735667564447865
+        },
+        "gated_no_stop": {
+          "trained_on": [
+            0,
+            3
+          ],
+          "auc": 0.8992048352760152,
+          "capture_5": 0.20958060792612543,
+          "capture_10": 0.3739130434782609,
+          "capture_20": 0.6735667564447865
+        }
+      },
+      "baselines": {
+        "group_rule": {
+          "auc": 0.8143428307646906,
+          "capture_5": 0.20404001539053482,
+          "capture_10": 0.34236244709503655,
+          "capture_20": 0.43624470950365524
+        },
+        "random": {
+          "auc": 0.5,
+          "capture_5": 0.05,
+          "capture_10": 0.1,
+          "capture_20": 0.2
+        }
+      }
+    },
+    {
+      "week": 6,
+      "jobs": 191793,
+      "failure_rate": 0.5065774037634324,
+      "policies": {
+        "never": {
+          "trained_on": [
+            0,
+            1
+          ],
+          "auc": 0.9526054185312459,
+          "capture_5": 0.09857139916424792,
+          "capture_10": 0.19720455340785112,
+          "capture_20": 0.39390477366763416
+        },
+        "always": {
+          "trained_on": [
+            0,
+            5
+          ],
+          "auc": 0.960506699517963,
+          "capture_5": 0.09726424998456124,
+          "capture_10": 0.19587681920171268,
+          "capture_20": 0.39254616192181807
+        },
+        "gated": {
+          "trained_on": [
+            0,
+            4
+          ],
+          "auc": 0.9591643769916838,
+          "capture_5": 0.0986846168097326,
+          "capture_10": 0.19735894110623933,
+          "capture_20": 0.39400769879989295
+        },
+        "gated_no_stop": {
+          "trained_on": [
+            0,
+            4
+          ],
+          "auc": 0.9591643769916838,
+          "capture_5": 0.0986846168097326,
+          "capture_10": 0.19735894110623933,
+          "capture_20": 0.39400769879989295
+        }
+      },
+      "baselines": {
+        "group_rule": {
+          "auc": 0.8879283382295668,
+          "capture_5": 0.09539101257745117,
+          "capture_10": 0.19210975936104077,
+          "capture_20": 0.3875234154675889
+        },
+        "random": {
+          "auc": 0.5,
+          "capture_5": 0.05,
+          "capture_10": 0.1,
+          "capture_20": 0.2
+        }
+      }
+    },
+    {
+      "week": 7,
+      "jobs": 113887,
+      "failure_rate": 0.17482241168877924,
+      "policies": {
+        "never": {
+          "trained_on": [
+            0,
+            1
+          ],
+          "auc": 0.8424534237560195,
+          "capture_5": 0.16087393269713712,
+          "capture_10": 0.3467101958814666,
+          "capture_20": 0.5919638372677046
+        },
+        "always": {
+          "trained_on": [
+            0,
+            6
+          ],
+          "auc": 0.8615278617896222,
+          "capture_5": 0.20919136112506279,
+          "capture_10": 0.3632847815168257,
+          "capture_20": 0.6339527875439478
+        },
+        "gated": {
+          "trained_on": [
+            0,
+            4
+          ],
+          "auc": 0.8531803466001895,
+          "capture_5": 0.1901054746358614,
+          "capture_10": 0.3574083375188348,
+          "capture_20": 0.5986438975389252
+        },
+        "gated_no_stop": {
+          "trained_on": [
+            0,
+            5
+          ],
+          "auc": 0.8540814102291088,
+          "capture_5": 0.20607734806629835,
+          "capture_10": 0.3592164741336012,
+          "capture_20": 0.6011551983927674
+        }
+      },
+      "baselines": {
+        "group_rule": {
+          "auc": 0.758622393832249,
+          "capture_5": 0.14148669010547463,
+          "capture_10": 0.24234053239578102,
+          "capture_20": 0.38764439979909593
+        },
+        "random": {
+          "auc": 0.5,
+          "capture_5": 0.05,
+          "capture_10": 0.1,
+          "capture_20": 0.2
+        }
+      }
+    }
+  ],
+  "mean": {
+    "never": {
+      "auc": 0.8998204126491276,
+      "capture_5": 0.1719235481444113,
+      "capture_10": 0.3303342103649133,
+      "capture_20": 0.5900210325862201
+    },
+    "always": {
+      "auc": 0.9086331942073007,
+      "capture_5": 0.185010830612965,
+      "capture_10": 0.338947788656782,
+      "capture_20": 0.6076650053142121
+    },
+    "gated": {
+      "auc": 0.9050548371577423,
+      "capture_5": 0.18030396579456792,
+      "capture_10": 0.3361945540047729,
+      "capture_20": 0.5954011170570557
+    },
+    "gated_no_stop": {
+      "auc": 0.9052801030649721,
+      "capture_5": 0.18429693415217718,
+      "capture_10": 0.3366465881584645,
+      "capture_20": 0.5960289422705162
+    },
+    "group_rule": {
+      "auc": 0.8140613324069846,
+      "capture_5": 0.15059604418295175,
+      "capture_10": 0.24835441326210655,
+      "capture_20": 0.39990607581036974
+    },
+    "random": {
+      "auc": 0.5,
+      "capture_5": 0.05,
+      "capture_10": 0.1,
+      "capture_20": 0.2
+    }
+  },
+  "mean_without_week_6": {
+    "never": {
+      "auc": 0.8822254106884215,
+      "capture_5": 0.1963742644711324,
+      "capture_10": 0.37471076268393405,
+      "capture_20": 0.6553931188924152
+    },
+    "always": {
+      "auc": 0.8913420257704133,
+      "capture_5": 0.2142596908224329,
+      "capture_10": 0.3866381118084718,
+      "capture_20": 0.6793712864450101
+    },
+    "gated": {
+      "auc": 0.8870183238797616,
+      "capture_5": 0.20751041545617968,
+      "capture_10": 0.3824730916376174,
+      "capture_20": 0.6625322564761099
+    },
+    "gated_no_stop": {
+      "auc": 0.8873186784227348,
+      "capture_5": 0.21283437326632537,
+      "capture_10": 0.38307580384253953,
+      "capture_20": 0.663369356760724
+    },
+    "group_rule": {
+      "auc": 0.7894389971327905,
+      "capture_5": 0.16899772138478528,
+      "capture_10": 0.2671026312291285,
+      "capture_20": 0.4040336292579633
+    },
+    "random": {
+      "auc": 0.5,
+      "capture_5": 0.05000000000000001,
+      "capture_10": 0.10000000000000002,
+      "capture_20": 0.20000000000000004
+    }
+  }
+}

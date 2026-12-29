@@ -220,7 +220,9 @@ than half of flagging nothing or flagging everything.
 ├── monitoring/
 │   ├── drift.py            drift report: weekly PSI of inputs and scores, failure rate, quality
 │   ├── drift_report.md     its output for the eight weeks of the trace (also as .json)
-│   └── release_gate.py     compares a newly trained model with the deployed one
+│   ├── release_gate.py     compares a newly trained model with the deployed one
+│   ├── replay.py           replays the trace week by week and compares update policies
+│   └── replay_report.md    its output (also as .json)
 ├── experiments/
 │   └── track_mlflow.py     logs the validation runs and the committed model to a local MLflow store
 ├── model/
@@ -582,7 +584,7 @@ requests. A GitHub Actions workflow ([`.github/workflows/ci.yml`](.github/workfl
 them on every push to `main` and on every pull request, and then builds the Docker image and
 calls the running container.
 
-### Beyond the course requirements: quality gate, drift report, experiment tracking, retraining loop
+### Beyond the course requirements: quality gate, drift report, experiment tracking, retraining loop, replay
 
 Additions that a service like this needs once it is retrained and watched over time. None of
 them changes the model or the API.
@@ -666,8 +668,11 @@ weekly schedule ──> train a candidate ──> release gate ──> drift che
 * **Release.** `./deploy/release.sh candidate` runs the gate again, replaces the committed
   model, runs all tests against it and puts the old model back if they fail.
 * **Automatic deployment with rollback.** When the gate and the drift check passed and the
-  candidate is a different model from the committed one, the `deploy` job of the workflow
-  releases it: `release.sh`, then [`deploy/update.sh`](deploy/update.sh) builds the image,
+  candidate is a new model, the `deploy` job of the workflow releases it. "New" means not the
+  committed model again up to numerical noise: the same data trained on GitHub's Linux machines
+  moves the fourth decimal of a probability, which the gate now recognises as the same model.
+  An automatic release leaves out the four tests that pin numbers quoted in this README (marker
+  `documented`), since a new model changes them by design. The steps: `release.sh`, then [`deploy/update.sh`](deploy/update.sh) builds the image,
   updates the Lambda function and checks the live service twice: the smoke test, and
   [`deploy/live_parity.py`](deploy/live_parity.py), which sends ten recorded requests and
   compares the answers with what the model in the checkout predicts. If either check fails the
@@ -696,6 +701,74 @@ purpose, `update.sh` deployed the image, saw one of ten live answers differ, put
 image back and ended with exit code 1. One thing to know: the workflow never commits, so after
 an automatic release the running model would be the candidate stored with that run until
 someone commits it. With a live source of new jobs the same loop would see real change.
+
+**Week-by-week replay: would the loop have made good decisions?** The scheduled retraining
+always sees the same recording, so it cannot show a real decision. [`monitoring/replay.py`](monitoring/replay.py)
+feeds the recording in one week at a time. The first model is trained on weeks 0 and 1; at the
+end of weeks 3, 4, 5 and 6 each policy decides which model serves the following week, using
+only outcomes known at that moment, and is then scored on that following week.
+
+* **Never retrain**: the first model for ever.
+* **Retrain every week**: train on everything known and deploy it, unchecked.
+* **Gated**: the loop of this project. A candidate is compared with the serving model on the
+  newest week, which neither was trained on. If the scores of that week drifted beyond the
+  alert level (PSI of 0.25 or more) the policy **stops** and leaves the decision to a person;
+  if the candidate is worse beyond the gate's tolerance it **keeps** the serving model;
+  otherwise it **replaces** it. The rules were fixed before the results were looked at.
+
+| Served week | 4 | 5 | 6 (burst) | 7 | Mean AUC | Failures among the riskiest 10% of jobs (mean) |
+|---|---|---|---|---|---|---|
+| Never retrain | 0.906 | 0.898 | 0.953 | 0.842 | 0.900 | 33.0% |
+| Retrain every week | 0.909 | 0.904 | 0.961 | 0.862 | 0.909 | 33.9% |
+| Gated (release gate + drift stop) | 0.909 | 0.899 | 0.959 | 0.853 | 0.905 | 33.6% |
+| Gated, without the drift stop | 0.909 | 0.899 | 0.959 | 0.854 | 0.905 | 33.7% |
+| Rule: the group's recent failure rate | 0.795 | 0.814 | 0.888 | 0.759 | 0.814 | 24.8% |
+| Random order | 0.5 | 0.5 | 0.5 | 0.5 | 0.5 | 10.0% |
+
+What it shows, stated plainly ([full report](monitoring/replay_report.md), with the 5% and 20%
+budgets):
+
+* **Retraining helps, by about 0.01 AUC, and the gate did not beat retraining blindly.** The gate
+  never had a bad candidate to block: it replaced the model three times and stopped once. What
+  it costs is visible: a candidate has to be judged on a week it was not trained on, so the
+  gated policy serves a model that is one week older (0.899 against 0.904 in week 5).
+* **The drift stop fired exactly once, at the end of the burst week (PSI 0.76), and it was a
+  false alarm for the model.** Stopping kept a model two weeks old for week 7 (0.853); replacing
+  would have given 0.854, and the unchecked model trained on the burst week itself did best
+  (0.862). Drift said "the jobs changed", not "the model got worse". That is why the stop asks
+  a person instead of deciding: the same signal can mean broken data, where keeping the old
+  model is right, or a changed world, where a new model is needed.
+* **Every policy with a model beats the rule by a wide margin**; in week 6 nothing does, because
+  half of all jobs fail and the top of any ranking is full of failures.
+* Four decision points on one trace are an illustration of the method, not evidence that one
+  policy is better in general. A gate earns its keep on the day a retrain goes wrong, which did
+  not happen here; the tests show that it blocks such a candidate.
+
+```bash
+uv run python monitoring/replay.py       # needs the raw trace, about 20 seconds
+```
+
+### Related work
+
+* **Model update strategies on this trace.** A study of how to keep AIOps models up to date
+  ([arXiv 2311.03213](https://arxiv.org/pdf/2311.03213)) compares keeping an old model, periodic
+  retraining, retraining when a change is detected and ensembles, among others for job failure
+  prediction on the same Alibaba trace, using signals from the first minutes of a running job. The replay
+  above asks the same question for a model that predicts at submission time. The numbers are
+  not comparable: the jobs kept, the features and the splits differ.
+* **Prediction at submission time is not new.** A study of online job failure prediction on a
+  supercomputer ([arXiv 2308.15481](https://arxiv.org/abs/2308.15481v1)) uses only what is known
+  when a job is submitted and retrains daily on recent data.
+* **Use risk to decide what to check.** Microsoft's SuperBench ([arXiv 2402.06194](https://arxiv.org/html/2402.06194v2))
+  estimates the risk of an incident first and validates hardware only when it is worth it; the
+  "share of failures among the riskiest 5%, 10%, 20%" view above follows that way of reporting.
+* **What the industry ships** handles failures after they happen or checks machines before a
+  run: [NVIDIA NVSentinel](https://github.com/NVIDIA/NVSentinel) (detection, remediation and
+  preflight checks) and
+  [Amazon SageMaker HyperPod](https://aws.amazon.com/blogs/machine-learning/introducing-workload-recovery-and-expanded-infrastructure-checks-on-amazon-sagemaker-hyperpod/)
+  (workload recovery and infrastructure checks). This project is far smaller; what it adds is a
+  per-job risk at submission time, evaluated without leakage, that could decide which jobs get
+  such a check.
 
 ## 11. Limitations and next steps
 

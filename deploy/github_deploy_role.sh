@@ -8,9 +8,10 @@
 #   gh secret set AWS_DEPLOY_ROLE_ARN --body <the ARN>
 #
 # What the role may do, and nothing else:
-#   * log in to ECR and push images to the repository $APP_NAME
+#   * log in to ECR, push images to the repository $APP_NAME and delete an image there
+#     (update.sh removes the image of a failed attempt after going back)
 #   * read and update the code of the Lambda function $APP_NAME, read its URL
-# It cannot create or delete anything, cannot touch IAM, and cannot be assumed from a pull
+# It cannot create or delete any resource, cannot touch IAM, and cannot be assumed from a pull
 # request, a fork or another branch.
 #
 # The account needs GitHub's identity provider (token.actions.githubusercontent.com). An account
@@ -54,7 +55,8 @@ POLICY="$(cat <<JSON
   {"Effect": "Allow", "Action": "ecr:GetAuthorizationToken", "Resource": "*"},
   {"Effect": "Allow",
    "Action": ["ecr:BatchCheckLayerAvailability", "ecr:InitiateLayerUpload", "ecr:UploadLayerPart",
-              "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer"],
+              "ecr:CompleteLayerUpload", "ecr:PutImage", "ecr:BatchGetImage", "ecr:GetDownloadUrlForLayer",
+              "ecr:BatchDeleteImage"],
    "Resource": "arn:aws:ecr:$AWS_REGION:$ACCOUNT_ID:repository/$APP_NAME"},
   {"Effect": "Allow",
    "Action": ["lambda:GetFunction", "lambda:GetFunctionConfiguration", "lambda:GetFunctionUrlConfig",

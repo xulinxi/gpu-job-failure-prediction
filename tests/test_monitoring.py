@@ -243,3 +243,59 @@ def test_decision_blocked_for_a_worse_model_and_written_by_the_command_line(tmp_
     path.write_text(json.dumps(worse))
     monkeypatch.setattr("sys.argv", ["release_gate.py", "--candidate", str(path), "--decision-file", str(out)])
     assert G.main() == 1 and out.read_text() == "blocked\n"
+
+
+# ---- week-by-week replay of the update policies ----
+
+from monitoring import replay as R  # noqa: E402
+
+
+def test_replay_decision_rule():
+    same = dict(serving_auc=0.90, candidate_auc=0.90, serving_brier=0.10, candidate_brier=0.10)
+    assert R.decide(**same, score_psi=0.02) == "replace"
+    assert R.decide(**(same | {"candidate_auc": 0.895}), score_psi=0.02) == "replace"      # inside the tolerance
+    assert R.decide(**(same | {"candidate_auc": 0.88}), score_psi=0.02) == "keep"
+    assert R.decide(**(same | {"candidate_brier": 0.11}), score_psi=0.02) == "keep"
+    assert R.decide(**(same | {"candidate_auc": float("nan")}), score_psi=0.02) == "keep"
+    # drift beyond the alert level stops the automatic decision, whatever the candidate looks like
+    assert R.decide(**(same | {"candidate_auc": 0.99}), score_psi=R.STOP_PSI) == "stop"
+    assert R.decide(**(same | {"candidate_auc": 0.99}), score_psi=0.9, use_stop=False) == "replace"
+
+
+def test_replay_capture_is_the_share_of_failures_in_the_top_of_the_ranking():
+    y = np.array([1, 0, 1, 0, 0, 0, 0, 1, 0, 0])
+    score = np.array([.9, .8, .7, .1, .1, .1, .1, .6, .1, .1])
+    assert R.capture(y, score, 0.10) == pytest.approx(1 / 3)
+    assert R.capture(y, score, 0.20) == pytest.approx(1 / 3)
+    assert R.capture(y, score, 0.40) == pytest.approx(1.0)
+    assert R.capture(y, -score, 0.10) == 0.0
+
+
+def test_replay_only_uses_what_was_known_at_the_time():
+    rows = pd.DataFrame({"week": [0, 0, 1, 1, 2], "start_time": [0.0, 10.0, 100.0, 110.0, 200.0],
+                         "known_at": [5.0, 150.0, 105.0, 250.0, 205.0], "failed": [0, 1, 0, 1, 0]})
+    replay = R.Replay.__new__(R.Replay)
+    replay.week, replay.start, replay.known_at = (rows[c].to_numpy() for c in ("week", "start_time", "known_at"))
+    assert replay.end_of(0) == 100.0 and replay.end_of(1) == 200.0
+    assert replay.train_mask(0, 0).tolist() == [True, False, False, False, False]    # second outcome not known yet
+    assert replay.train_mask(0, 1).tolist() == [True, True, False, False, False]
+    assert replay.train_mask(1, 1).tolist() == [True, True, True, False, False]
+
+
+def test_the_committed_replay_report_is_complete_and_consistent():
+    report = json.loads((ROOT / "monitoring" / "replay_report.json").read_text())
+    assert [d["end_of_week"] for d in report["decisions"]] == list(R.DECISION_WEEKS)
+    assert [w["week"] for w in report["weeks"]] == [k + 1 for k in R.DECISION_WEEKS]
+    for d in report["decisions"]:
+        for policy, use_stop in (("gated", True), ("gated_no_stop", False)):
+            g = d[policy]
+            assert g["decision"] == R.decide(g["serving_auc"], g["candidate_auc"], g["serving_brier"],
+                                             g["candidate_brier"], g["score_psi"], use_stop)
+    for w in report["weeks"]:
+        assert set(w["policies"]) == set(R.POLICIES)
+        assert w["policies"]["never"]["trained_on"] == list(R.FIRST_TRAIN_WEEKS)
+        assert w["policies"]["always"]["trained_on"] == [0, w["week"] - 1]
+        for m in w["policies"].values():
+            assert 0.5 < m["auc"] <= 1 and 0 <= m["capture_5"] <= m["capture_10"] <= m["capture_20"] <= 1
+    text = (ROOT / "monitoring" / "replay_report.md").read_text()
+    assert "Never retrain" in text and "**stop**" in text
