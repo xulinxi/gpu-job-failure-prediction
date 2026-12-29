@@ -10,3 +10,7 @@ __pycache__/
 .DS_Store
 .idea/
 .vscode/
+# local MLflow runs (experiments/track_mlflow.py)
+mlruns/
+mlartifacts/
+mlflow.db

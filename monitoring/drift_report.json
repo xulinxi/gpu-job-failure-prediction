@@ -1,0 +1,550 @@
+{
+  "reference_weeks": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5
+  ],
+  "threshold": 0.16,
+  "psi_levels": {
+    "watch": 0.1,
+    "alert": 0.25
+  },
+  "weeks": [
+    {
+      "week": 0,
+      "role": "training",
+      "jobs": 86783,
+      "failure_rate": 0.16006591152645103,
+      "failure_rate_change": -0.04664650154105027,
+      "mean_score": 0.1667387468250917,
+      "score_psi": 0.06585501975893132,
+      "score_level": "stable",
+      "features_on_alert": [
+        "user_sub_1d"
+      ],
+      "features_on_watch": [
+        "user_fail_rate_7d",
+        "user_known_1d"
+      ],
+      "largest_feature_psi": [
+        {
+          "feature": "user_sub_1d",
+          "psi": 0.777
+        },
+        {
+          "feature": "user_fail_rate_7d",
+          "psi": 0.2438
+        },
+        {
+          "feature": "user_known_1d",
+          "psi": 0.1891
+        }
+      ],
+      "auc": 0.8965417413497669,
+      "flagged_share": 0.26911952801816025,
+      "recall": 0.8208912245338709,
+      "cost_per_1000": 281.06887293594366,
+      "feature_psi": {
+        "n_tasks": 0.0034,
+        "n_inst": 0.0032,
+        "cpu_req": 0.0091,
+        "mem_req": 0.0086,
+        "gpu_req": 0.0084,
+        "max_plan_cpu": 0.0264,
+        "max_plan_mem": 0.0078,
+        "max_plan_gpu": 0.0055,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.0024,
+        "user_sub_1h": 0.089,
+        "user_sub_1d": 0.777,
+        "user_sub_7d": 0.0642,
+        "user_known_1d": 0.1891,
+        "user_fail_rate_1d": 0.0913,
+        "user_known_7d": 0.0405,
+        "user_fail_rate_7d": 0.2438,
+        "user_last_failed": 0.0082,
+        "user_hours_since_known": 0.0045,
+        "group_sub_7d": 0.0271,
+        "group_known_7d": 0.0219,
+        "group_fail_rate_7d": 0.0131,
+        "group_last_failed": 0.0108,
+        "group_hours_since_known": 0.0228,
+        "roles": 0.0336,
+        "gpu_type_spec": 0.0005,
+        "workload": 0.0156
+      }
+    },
+    {
+      "week": 1,
+      "role": "training",
+      "jobs": 87343,
+      "failure_rate": 0.1808044147785169,
+      "failure_rate_change": -0.025907998288984407,
+      "mean_score": 0.1673309281296627,
+      "score_psi": 0.06469292286168414,
+      "score_level": "stable",
+      "features_on_alert": [
+        "user_known_1d",
+        "user_sub_1d"
+      ],
+      "features_on_watch": [
+        "user_fail_rate_7d",
+        "user_known_7d",
+        "user_sub_7d"
+      ],
+      "largest_feature_psi": [
+        {
+          "feature": "user_sub_1d",
+          "psi": 0.707
+        },
+        {
+          "feature": "user_known_1d",
+          "psi": 0.2969
+        },
+        {
+          "feature": "user_fail_rate_7d",
+          "psi": 0.1774
+        }
+      ],
+      "auc": 0.8900708865854988,
+      "flagged_share": 0.2735422415076194,
+      "recall": 0.7985688956433638,
+      "cost_per_1000": 311.2556243774544,
+      "feature_psi": {
+        "n_tasks": 0.0059,
+        "n_inst": 0.0011,
+        "cpu_req": 0.0057,
+        "mem_req": 0.0017,
+        "gpu_req": 0.0142,
+        "max_plan_cpu": 0.0211,
+        "max_plan_mem": 0.0033,
+        "max_plan_gpu": 0.0128,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.001,
+        "user_sub_1h": 0.0984,
+        "user_sub_1d": 0.707,
+        "user_sub_7d": 0.1659,
+        "user_known_1d": 0.2969,
+        "user_fail_rate_1d": 0.0795,
+        "user_known_7d": 0.1486,
+        "user_fail_rate_7d": 0.1774,
+        "user_last_failed": 0.0026,
+        "user_hours_since_known": 0.0077,
+        "group_sub_7d": 0.0238,
+        "group_known_7d": 0.0305,
+        "group_fail_rate_7d": 0.0165,
+        "group_last_failed": 0.0048,
+        "group_hours_since_known": 0.0054,
+        "roles": 0.0158,
+        "gpu_type_spec": 0.0054,
+        "workload": 0.0173
+      }
+    },
+    {
+      "week": 2,
+      "role": "training",
+      "jobs": 114269,
+      "failure_rate": 0.3093577435699971,
+      "failure_rate_change": 0.10264533050249583,
+      "mean_score": 0.30760953588212353,
+      "score_psi": 0.12865419963053623,
+      "score_level": "watch",
+      "features_on_alert": [],
+      "features_on_watch": [
+        "user_fail_rate_1d",
+        "user_fail_rate_7d",
+        "user_known_7d",
+        "user_sub_7d"
+      ],
+      "largest_feature_psi": [
+        {
+          "feature": "user_fail_rate_7d",
+          "psi": 0.1858
+        },
+        {
+          "feature": "user_known_7d",
+          "psi": 0.1773
+        },
+        {
+          "feature": "user_fail_rate_1d",
+          "psi": 0.1567
+        }
+      ],
+      "auc": 0.9517976724134084,
+      "flagged_share": 0.39834950861563506,
+      "recall": 0.9226025459688826,
+      "cost_per_1000": 232.65277546841227,
+      "feature_psi": {
+        "n_tasks": 0.0076,
+        "n_inst": 0.0038,
+        "cpu_req": 0.0069,
+        "mem_req": 0.0014,
+        "gpu_req": 0.0426,
+        "max_plan_cpu": 0.0891,
+        "max_plan_mem": 0.0033,
+        "max_plan_gpu": 0.0409,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.0096,
+        "user_sub_1h": 0.067,
+        "user_sub_1d": 0.0166,
+        "user_sub_7d": 0.1025,
+        "user_known_1d": 0.0086,
+        "user_fail_rate_1d": 0.1567,
+        "user_known_7d": 0.1773,
+        "user_fail_rate_7d": 0.1858,
+        "user_last_failed": 0.0567,
+        "user_hours_since_known": 0.0168,
+        "group_sub_7d": 0.0701,
+        "group_known_7d": 0.0562,
+        "group_fail_rate_7d": 0.0805,
+        "group_last_failed": 0.0624,
+        "group_hours_since_known": 0.0767,
+        "roles": 0.0143,
+        "gpu_type_spec": 0.0007,
+        "workload": 0.0142
+      }
+    },
+    {
+      "week": 3,
+      "role": "training",
+      "jobs": 95720,
+      "failure_rate": 0.14021103217718345,
+      "failure_rate_change": -0.06650138089031785,
+      "mean_score": 0.14535272610790642,
+      "score_psi": 0.07183329010655488,
+      "score_level": "stable",
+      "features_on_alert": [
+        "user_fail_rate_7d"
+      ],
+      "features_on_watch": [
+        "user_fail_rate_1d",
+        "user_known_1d",
+        "user_known_7d",
+        "user_sub_1d",
+        "user_sub_7d"
+      ],
+      "largest_feature_psi": [
+        {
+          "feature": "user_fail_rate_7d",
+          "psi": 0.261
+        },
+        {
+          "feature": "user_sub_1d",
+          "psi": 0.2299
+        },
+        {
+          "feature": "user_known_1d",
+          "psi": 0.2287
+        }
+      ],
+      "auc": 0.8853413125218293,
+      "flagged_share": 0.22091516924362725,
+      "recall": 0.763877505401982,
+      "cost_per_1000": 279.34600919348094,
+      "feature_psi": {
+        "n_tasks": 0.0006,
+        "n_inst": 0.0014,
+        "cpu_req": 0.0009,
+        "mem_req": 0.0004,
+        "gpu_req": 0.0151,
+        "max_plan_cpu": 0.0069,
+        "max_plan_mem": 0.0017,
+        "max_plan_gpu": 0.0138,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.0003,
+        "user_sub_1h": 0.0812,
+        "user_sub_1d": 0.2299,
+        "user_sub_7d": 0.2102,
+        "user_known_1d": 0.2287,
+        "user_fail_rate_1d": 0.109,
+        "user_known_7d": 0.2162,
+        "user_fail_rate_7d": 0.261,
+        "user_last_failed": 0.0131,
+        "user_hours_since_known": 0.0044,
+        "group_sub_7d": 0.0143,
+        "group_known_7d": 0.0088,
+        "group_fail_rate_7d": 0.0513,
+        "group_last_failed": 0.0224,
+        "group_hours_since_known": 0.0018,
+        "roles": 0.0087,
+        "gpu_type_spec": 0.0023,
+        "workload": 0.0356
+      }
+    },
+    {
+      "week": 4,
+      "role": "training",
+      "jobs": 99501,
+      "failure_rate": 0.20614868192279476,
+      "failure_rate_change": -0.0005637311447065363,
+      "mean_score": 0.20571210165026194,
+      "score_psi": 0.0020304752809422746,
+      "score_level": "stable",
+      "features_on_alert": [],
+      "features_on_watch": [],
+      "largest_feature_psi": [
+        {
+          "feature": "user_known_7d",
+          "psi": 0.0959
+        },
+        {
+          "feature": "user_fail_rate_7d",
+          "psi": 0.0779
+        },
+        {
+          "feature": "user_sub_7d",
+          "psi": 0.0559
+        }
+      ],
+      "auc": 0.9124298433954221,
+      "flagged_share": 0.2986301645209596,
+      "recall": 0.8420436817472698,
+      "cost_per_1000": 287.8564034532316,
+      "feature_psi": {
+        "n_tasks": 0.0001,
+        "n_inst": 0.0012,
+        "cpu_req": 0.0071,
+        "mem_req": 0.0009,
+        "gpu_req": 0.0086,
+        "max_plan_cpu": 0.0094,
+        "max_plan_mem": 0.0015,
+        "max_plan_gpu": 0.0057,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.0024,
+        "user_sub_1h": 0.0097,
+        "user_sub_1d": 0.0135,
+        "user_sub_7d": 0.0559,
+        "user_known_1d": 0.0374,
+        "user_fail_rate_1d": 0.0487,
+        "user_known_7d": 0.0959,
+        "user_fail_rate_7d": 0.0779,
+        "user_last_failed": 0.0001,
+        "user_hours_since_known": 0.0076,
+        "group_sub_7d": 0.0294,
+        "group_known_7d": 0.0372,
+        "group_fail_rate_7d": 0.0363,
+        "group_last_failed": 0.0256,
+        "group_hours_since_known": 0.0244,
+        "roles": 0.0092,
+        "gpu_type_spec": 0.004,
+        "workload": 0.0064
+      }
+    },
+    {
+      "week": 5,
+      "role": "training",
+      "jobs": 120876,
+      "failure_rate": 0.21501373308183594,
+      "failure_rate_change": 0.008301320014334646,
+      "mean_score": 0.2180897205297997,
+      "score_psi": 0.018979299085032455,
+      "score_level": "stable",
+      "features_on_alert": [
+        "user_fail_rate_7d",
+        "user_known_1d",
+        "user_known_7d",
+        "user_sub_1d",
+        "user_sub_7d"
+      ],
+      "features_on_watch": [],
+      "largest_feature_psi": [
+        {
+          "feature": "user_sub_7d",
+          "psi": 0.9805
+        },
+        {
+          "feature": "user_known_7d",
+          "psi": 0.9802
+        },
+        {
+          "feature": "user_known_1d",
+          "psi": 0.4233
+        }
+      ],
+      "auc": 0.9083995533507384,
+      "flagged_share": 0.3131721764452828,
+      "recall": 0.8580223162754905,
+      "cost_per_1000": 281.3213541149608,
+      "feature_psi": {
+        "n_tasks": 0.0128,
+        "n_inst": 0.0017,
+        "cpu_req": 0.0016,
+        "mem_req": 0.0047,
+        "gpu_req": 0.0053,
+        "max_plan_cpu": 0.009,
+        "max_plan_mem": 0.0098,
+        "max_plan_gpu": 0.0061,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.0004,
+        "user_sub_1h": 0.0589,
+        "user_sub_1d": 0.337,
+        "user_sub_7d": 0.9805,
+        "user_known_1d": 0.4233,
+        "user_fail_rate_1d": 0.0656,
+        "user_known_7d": 0.9802,
+        "user_fail_rate_7d": 0.2555,
+        "user_last_failed": 0.0031,
+        "user_hours_since_known": 0.0379,
+        "group_sub_7d": 0.0356,
+        "group_known_7d": 0.0163,
+        "group_fail_rate_7d": 0.009,
+        "group_last_failed": 0.0015,
+        "group_hours_since_known": 0.0081,
+        "roles": 0.02,
+        "gpu_type_spec": 0.0061,
+        "workload": 0.0111
+      }
+    },
+    {
+      "week": 6,
+      "role": "unseen",
+      "jobs": 191793,
+      "failure_rate": 0.5065774037634324,
+      "failure_rate_change": 0.2998649906959311,
+      "mean_score": 0.48832422131222997,
+      "score_psi": 0.7195692322464781,
+      "score_level": "alert",
+      "features_on_alert": [
+        "gpu_req",
+        "group_fail_rate_7d",
+        "group_hours_since_known",
+        "group_known_7d",
+        "group_last_failed",
+        "group_sub_7d",
+        "max_plan_cpu",
+        "max_plan_gpu",
+        "user_fail_rate_1d",
+        "user_fail_rate_7d",
+        "user_hours_since_known",
+        "user_known_1d",
+        "user_known_7d",
+        "user_sub_1d",
+        "user_sub_1h",
+        "user_sub_7d"
+      ],
+      "features_on_watch": [
+        "cpu_req",
+        "frac_gpu",
+        "roles",
+        "user_last_failed"
+      ],
+      "largest_feature_psi": [
+        {
+          "feature": "user_sub_7d",
+          "psi": 1.7437
+        },
+        {
+          "feature": "user_known_7d",
+          "psi": 1.7422
+        },
+        {
+          "feature": "user_sub_1d",
+          "psi": 1.3487
+        }
+      ],
+      "auc": 0.9607141014630027,
+      "flagged_share": 0.5881549378757306,
+      "recall": 0.9461392782889726,
+      "cost_per_1000": 245.28528152748012,
+      "feature_psi": {
+        "n_tasks": 0.0447,
+        "n_inst": 0.0682,
+        "cpu_req": 0.115,
+        "mem_req": 0.0912,
+        "gpu_req": 0.8257,
+        "max_plan_cpu": 0.8268,
+        "max_plan_mem": 0.0606,
+        "max_plan_gpu": 0.581,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.1695,
+        "user_sub_1h": 0.8168,
+        "user_sub_1d": 1.3487,
+        "user_sub_7d": 1.7437,
+        "user_known_1d": 0.9444,
+        "user_fail_rate_1d": 0.6582,
+        "user_known_7d": 1.7422,
+        "user_fail_rate_7d": 0.6357,
+        "user_last_failed": 0.1295,
+        "user_hours_since_known": 0.2758,
+        "group_sub_7d": 0.4894,
+        "group_known_7d": 0.3884,
+        "group_fail_rate_7d": 0.5444,
+        "group_last_failed": 0.5012,
+        "group_hours_since_known": 0.272,
+        "roles": 0.1222,
+        "gpu_type_spec": 0.0095,
+        "workload": 0.0166
+      }
+    },
+    {
+      "week": 7,
+      "role": "unseen",
+      "jobs": 113887,
+      "failure_rate": 0.17482241168877924,
+      "failure_rate_change": -0.031890001378722055,
+      "mean_score": 0.18581406757615557,
+      "score_psi": 0.035880140456106824,
+      "score_level": "stable",
+      "features_on_alert": [
+        "user_fail_rate_7d",
+        "user_known_1d",
+        "user_known_7d",
+        "user_sub_1d",
+        "user_sub_7d"
+      ],
+      "features_on_watch": [
+        "user_fail_rate_1d"
+      ],
+      "largest_feature_psi": [
+        {
+          "feature": "user_sub_7d",
+          "psi": 0.9709
+        },
+        {
+          "feature": "user_known_7d",
+          "psi": 0.9608
+        },
+        {
+          "feature": "user_known_1d",
+          "psi": 0.9244
+        }
+      ],
+      "auc": 0.8540814102291088,
+      "flagged_share": 0.2964341847620887,
+      "recall": 0.7596685082872928,
+      "cost_per_1000": 373.7037589891735,
+      "feature_psi": {
+        "n_tasks": 0.0031,
+        "n_inst": 0.0057,
+        "cpu_req": 0.0173,
+        "mem_req": 0.0064,
+        "gpu_req": 0.0267,
+        "max_plan_cpu": 0.0551,
+        "max_plan_mem": 0.0327,
+        "max_plan_gpu": 0.0238,
+        "uses_gpu": 0.0,
+        "frac_gpu": 0.011,
+        "user_sub_1h": 0.0526,
+        "user_sub_1d": 0.5646,
+        "user_sub_7d": 0.9709,
+        "user_known_1d": 0.9244,
+        "user_fail_rate_1d": 0.1838,
+        "user_known_7d": 0.9608,
+        "user_fail_rate_7d": 0.303,
+        "user_last_failed": 0.0166,
+        "user_hours_since_known": 0.0305,
+        "group_sub_7d": 0.0242,
+        "group_known_7d": 0.0247,
+        "group_fail_rate_7d": 0.0202,
+        "group_last_failed": 0.0159,
+        "group_hours_since_known": 0.0455,
+        "roles": 0.0113,
+        "gpu_type_spec": 0.0018,
+        "workload": 0.0152
+      }
+    }
+  ]
+}

@@ -213,6 +213,11 @@ than half of flagging nothing or flagging everything.
 ├── predict.py              FastAPI web service
 ├── explain.py              splits one prediction into a contribution per feature
 ├── web/index.html          page for people: check a job, see what drives the risk, dashboard
+├── monitoring/
+│   ├── drift.py            drift report: weekly PSI of inputs and scores, failure rate, quality
+│   └── drift_report.md     its output for the eight weeks of the trace (also as .json)
+├── experiments/
+│   └── track_mlflow.py     logs the validation runs and the committed model to a local MLflow store
 ├── model/
 │   ├── model.bin           trained pipeline + threshold + history snapshot (written by train.py)
 │   └── metrics.json        cross-validation and test metrics of the saved model
@@ -544,12 +549,58 @@ uv run pytest
 | `tests/test_api.py` | Health check; the three documented examples return the documented answers, and `/openapi.json` carries them; validation errors, including NaN, Infinity and broken Unicode, and the size of the 422 answer; one task per role; spelling and unseen values of the categorical inputs; the `history_source` labels; direction of the predictions; and **request features and model**: for 30 real jobs from the test weeks, sent together with their offline history values, the API must return the probability that was computed offline (difference of at most 0.000002). |
 | `tests/test_train.py` | The cost function and the choice of the threshold on a toy example with exact values; cross-validation is an expanding window: it trains on all weeks before the validation week, never on the test weeks, and keeps rows, labels and predictions together. The final fit and the hold-out evaluation in `train.py` are not unit-tested: they are checked by running `train.py` (section 6). |
 | `tests/test_explain.py` | The explanation is exact: the intercept plus the 27 contributions reproduces the log-odds scikit-learn predicts, and `/explain` returns the same prediction as `/predict`; every model feature appears once; a numeric feature at its training mean contributes 0; a value the model never saw is scored as the encoder's "infrequent" category; `/explain` rejects what `/predict` rejects; `/model-info` equals `model/metrics.json`; the page is self-contained (no external hosts), writes answers as text, and its history fields and defaults match the service. |
+| `tests/test_monitoring.py` | The drift measures on made-up samples with known answers: PSI against a hand calculation, empty bins, a feature that is mostly zero, values outside the reference range, new categories, and a weekly report that flags the one week that differs; the committed drift report repeats the saved test metrics. The quality gate described below. |
 | `tests/test_download.py` | Checksum verification of the archive and of the table inside it, extraction into the data folder only, and the fall-back to the mirror when the official download fails or is incomplete (the real download function runs against a fake network). Nothing is downloaded. |
 
 The tests need neither the raw data nor a retraining run: they use the committed model and example
 requests. A GitHub Actions workflow ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs
 them on every push to `main` and on every pull request, and then builds the Docker image and
 calls the running container.
+
+### Beyond the course requirements: quality gate, drift report, experiment tracking
+
+Three small additions that a service like this needs once it is retrained and watched over time.
+None of them changes the model or the API.
+
+**Quality gate (model regression test).** [`tests/test_monitoring.py`](tests/test_monitoring.py)
+reads `model/metrics.json` and fails if a retrained model is clearly worse than the committed
+one: mean cross-validated AUC below 0.90, AUC on the normal test week below 0.84 or without the
+largest user below 0.875, Brier score on the normal week above 0.12, or a threshold that no
+longer beats "flag everything" and "flag nothing" on every test slice. It also checks that
+`metrics.json` and `model.bin` describe the same model. It needs no data, so it runs in CI
+with the other tests.
+
+**Drift report.** [`monitoring/drift.py`](monitoring/drift.py) replays the eight weeks as if they
+arrived one after another and compares each with the training weeks: the population stability
+index (PSI) of every feature and of the predicted probabilities, the failure rate, and the
+quality at the threshold. Its output is committed as
+[`monitoring/drift_report.md`](monitoring/drift_report.md).
+
+```bash
+uv run python monitoring/drift.py        # needs the raw trace, about 15 seconds
+```
+
+On this trace it flags exactly the week the analysis already singled out: in week 6, the burst
+of failures by one user, the score PSI is 0.72 (alert) and 16 of the 27 features are on alert,
+while the normal week 7 stays stable at 0.04. Two honest limits: the PSI levels (0.1 and 0.25)
+are a convention, and this is a report on recorded weeks, not a monitor wired to the live
+service, which stores no requests.
+
+**Experiment tracking.** [`experiments/track_mlflow.py`](experiments/track_mlflow.py) repeats the
+time-based cross-validation for several regularisation strengths and logs each as an
+[MLflow](https://mlflow.org/) run (parameters, AUC per validation week, threshold, cost); for
+the committed configuration it also logs the test metrics and the model file, and stops if the
+validation AUC differs from the saved one. MLflow is an optional dependency group, so a plain
+`uv sync`, the tests and the Docker image do not install it.
+
+```bash
+uv run --group tracking python experiments/track_mlflow.py
+uv run --group tracking mlflow ui --backend-store-uri sqlite:///mlflow.db    # http://localhost:5000
+```
+
+The three strengths it compares by default give mean AUCs of 0.9120 (C = 0.01), 0.9126 (C = 0.1,
+the committed model) and 0.9126 (C = 1): the choice of C hardly matters here. The runs are
+stored in a local SQLite file that is not committed.
 
 ## 11. Limitations and next steps
 
@@ -569,9 +620,10 @@ calls the running container.
   these counters up to date in a feature store, and would have to prove that its online counters
   equal the offline ones: the tests here pin the request features and the model, not that.
 
-Next steps for a production version: live history counters, scheduled retraining, monitoring of
-the inputs and of the weekly scores (the failure rate and the scores change a lot from week to
-week), experiment tracking, and recalibration of the probabilities on recent data.
+Next steps for a production version: live history counters, scheduled retraining, and
+recalibration of the probabilities on recent data. The drift report and the experiment tracking
+of section 10 are offline building blocks for that: a production system would run the drift
+checks on the requests it actually receives and let an alert trigger the retraining.
 
 ## 12. Where to find each evaluation criterion
 

@@ -1,0 +1,135 @@
+"""Tests of the drift measures (monitoring/drift.py) and the quality gate on the saved model.
+
+None of them needs the raw trace: the drift functions are checked on small made-up samples
+with known answers, and the gate reads the metrics that train.py saved.
+"""
+
+import json
+import math
+import pickle
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import features as F
+from monitoring import drift as D
+
+ROOT = Path(__file__).resolve().parent.parent
+METRICS = json.loads((ROOT / "model" / "metrics.json").read_text())
+
+# Quality gate: the lowest values a model may have and still be committed. They sit a little
+# below what the committed model reaches (0.9126, 0.8541, 0.8897, Brier 0.1091), so a retrained
+# model that is clearly worse fails CI, and normal run-to-run noise does not.
+FLOORS = {"cv_mean_auc": 0.90, "week_7_auc": 0.84, "without_largest_user_auc": 0.875}
+MAX_BRIER_WEEK_7 = 0.12
+
+
+# ----------------------------------------------------------------------------- drift measures
+
+def test_psi_is_zero_for_identical_shares_and_matches_a_hand_calculation():
+    assert D.psi_from_shares([0.5, 0.5], [0.5, 0.5]) == 0
+    expected = (0.7 - 0.5) * math.log(0.7 / 0.5) + (0.3 - 0.5) * math.log(0.3 / 0.5)
+    assert D.psi_from_shares([0.5, 0.5], [0.7, 0.3]) == pytest.approx(expected)
+    assert D.psi_from_shares([0.5, 0.5], [0.7, 0.3]) == pytest.approx(D.psi_from_shares([0.7, 0.3], [0.5, 0.5]))
+
+
+def test_psi_stays_finite_when_a_bin_is_empty():
+    value = D.psi_from_shares([1.0, 0.0], [0.5, 0.5])
+    assert np.isfinite(value) and value > D.ALERT
+
+
+def test_numeric_psi_is_small_for_the_same_distribution_and_large_for_a_shift():
+    rng = np.random.default_rng(1)
+    reference = rng.normal(0, 1, 20_000)
+    assert D.numeric_psi(reference, rng.normal(0, 1, 20_000)) < 0.01
+    assert D.numeric_psi(reference, rng.normal(1.5, 1, 20_000)) > D.ALERT
+    assert D.level(0.05) == "stable" and D.level(0.1) == "watch" and D.level(0.25) == "alert"
+
+
+def test_bins_cope_with_a_feature_that_is_mostly_zero_and_with_values_outside_the_reference():
+    reference = np.array([0.0] * 90 + [1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    edges = D.numeric_edges(reference)
+    assert edges[0] == -np.inf and edges[-1] == np.inf and len(np.unique(edges)) == len(edges)
+    shares = D.shares(reference, edges)
+    assert shares.sum() == pytest.approx(1.0) and shares[0] == pytest.approx(0.9)
+    far_outside = D.shares(np.array([-5.0, 1e9]), edges)
+    assert far_outside[0] == 0.5 and far_outside[-1] == 0.5
+    with pytest.raises(ValueError):
+        D.shares(np.array([]), edges)
+
+
+def test_categorical_psi_counts_new_categories_as_a_shift():
+    reference = pd.Series(["a"] * 50 + ["b"] * 50)
+    assert D.categorical_psi(reference, pd.Series(["b"] * 50 + ["a"] * 50)) == pytest.approx(0)
+    assert D.categorical_psi(reference, pd.Series(["a"] * 50 + ["never-seen"] * 50)) > D.ALERT
+
+
+def test_weekly_report_flags_the_week_that_differs():
+    """Three look-alike weeks and one week with a shifted feature, more failures and higher scores."""
+    rng = np.random.default_rng(7)
+    n = 2_000
+    frames, labels, scores, weeks = [], [], [], []
+    for week in range(4):
+        shifted = week == 3
+        X = pd.DataFrame({name: rng.exponential(1.0, n) for name in F.NUMERIC_FEATURES})
+        for name in F.CATEGORICAL_FEATURES:
+            X[name] = rng.choice(["a", "b"], n)
+        if shifted:
+            X["gpu_req"] = X["gpu_req"] + 5
+        y = (rng.random(n) < (0.6 if shifted else 0.2)).astype(int)
+        p = np.clip(0.2 + 0.5 * y + rng.normal(0, 0.1, n) + (0.2 if shifted else 0), 0, 1)
+        frames.append(X); labels.append(y); scores.append(p); weeks.append(np.full(n, week))
+    report = D.weekly_report(pd.concat(frames, ignore_index=True), np.concatenate(labels), np.concatenate(weeks),
+                             np.concatenate(scores), threshold=0.5, fn_cost=5.0, reference_weeks=[0, 1, 2])
+    assert [w["week"] for w in report] == [0, 1, 2, 3]
+    assert [w["role"] for w in report] == ["training"] * 3 + ["unseen"]
+    for calm in report[:3]:
+        assert calm["score_level"] == "stable" and calm["features_on_alert"] == []
+    odd = report[3]
+    assert odd["score_level"] == "alert" and odd["features_on_alert"] == ["gpu_req"]
+    assert odd["largest_feature_psi"][0]["feature"] == "gpu_req"
+    assert odd["failure_rate_change"] > 0.3
+    assert set(odd["feature_psi"]) == set(F.ALL_FEATURES)
+    text = D.to_markdown(report, [0, 1, 2], 0.5)
+    assert "| 3 | unseen |" in text and "`gpu_req`" in text
+
+
+def test_the_committed_drift_report_belongs_to_the_committed_model():
+    report = json.loads((ROOT / "monitoring" / "drift_report.json").read_text())
+    assert report["threshold"] == METRICS["threshold"]
+    first, last = METRICS["train_weeks"]
+    assert report["reference_weeks"] == list(range(first, last + 1))
+    by_week = {w["week"]: w for w in report["weeks"]}
+    assert sum(by_week[w]["jobs"] for w in METRICS["test_weeks"]) == METRICS["test"]["all_test_jobs"]["jobs"]
+    # the unseen weeks are scored by the same model, so the report must repeat the saved test metrics
+    assert by_week[7]["auc"] == pytest.approx(METRICS["test"]["week_7_normal"]["auc"], abs=1e-9)
+    assert by_week[6]["auc"] == pytest.approx(METRICS["test"]["week_6_burst"]["auc"], abs=1e-9)
+    assert by_week[7]["cost_per_1000"] == pytest.approx(METRICS["test"]["week_7_normal"]["cost_per_1000"], abs=1e-6)
+
+
+# ------------------------------------------------------------------------------- quality gate
+
+def test_quality_gate_the_saved_model_is_not_worse_than_the_floors():
+    """Model regression test: a retrained model whose saved metrics fall below the floors fails."""
+    assert METRICS["cross_validation"]["mean_auc"] >= FLOORS["cv_mean_auc"]
+    assert METRICS["test"]["week_7_normal"]["auc"] >= FLOORS["week_7_auc"]
+    assert METRICS["test"]["without_largest_user"]["auc"] >= FLOORS["without_largest_user_auc"]
+    assert METRICS["test"]["week_7_normal"]["brier"] <= MAX_BRIER_WEEK_7
+    assert all(fold["auc"] >= 0.85 for fold in METRICS["cross_validation"]["folds"])
+
+
+def test_quality_gate_the_threshold_beats_both_trivial_policies_on_every_test_slice():
+    assert 0.05 <= METRICS["threshold"] <= 0.5
+    for name, slice_metrics in METRICS["test"].items():
+        assert slice_metrics["cost_per_1000"] < slice_metrics["cost_per_1000_flag_nothing"], name
+        assert slice_metrics["cost_per_1000"] < slice_metrics["cost_per_1000_flag_everything"], name
+
+
+def test_quality_gate_metrics_file_and_model_file_describe_the_same_model():
+    """metrics.json is what a reviewer reads; model.bin is what is served. They must not drift apart."""
+    with open(ROOT / "model" / "model.bin", "rb") as f_in:
+        metadata = pickle.load(f_in)["metadata"]
+    for key in ("threshold", "trained_at", "train_jobs", "features", "cross_validation", "test"):
+        assert metadata[key] == METRICS[key], key
