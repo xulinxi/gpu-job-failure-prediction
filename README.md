@@ -1,5 +1,8 @@
 # ComputeGuard Predict: will this GPU job fail?
 
+[![CI](https://github.com/xulinxi/gpu-job-failure-prediction/actions/workflows/ci.yml/badge.svg)](https://github.com/xulinxi/gpu-job-failure-prediction/actions/workflows/ci.yml)
+[![Retrain and monitor](https://github.com/xulinxi/gpu-job-failure-prediction/actions/workflows/retrain.yml/badge.svg)](https://github.com/xulinxi/gpu-job-failure-prediction/actions/workflows/retrain.yml)
+
 Capstone 1 project for [ML Zoomcamp 2026](https://datatalks.club/courses/ml-zoomcamp) (DataTalks.Club).
 
 A machine-learning service that looks at a job **at the moment it is submitted** to a shared GPU
@@ -415,6 +418,11 @@ no dependency and do not change `/predict`.
   shows the probability, the risk level, the threshold and what drives the estimate. *Model
   dashboard*: the validation AUC per week, the held-out test weeks and the cost of the chosen
   threshold against flagging everything or nothing.
+
+  ![The page: one job checked, with what drives the estimate](images/ui_check_a_job.png)
+
+  ![The dashboard tab](images/ui_dashboard.png)
+
 * **`POST /explain`** takes the same request as `/predict` and returns the same prediction plus
   one contribution per model feature (27), in log-odds, largest first.
 * **`GET /model-info`** returns the cross-validation and test metrics that `train.py` stored
