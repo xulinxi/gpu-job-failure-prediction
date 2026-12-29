@@ -69,7 +69,12 @@ jobs:
       - name: Release gate (candidate against the deployed model)
         run: |
           set -o pipefail
+          # 1. both models on the same jobs, users resampled: is the candidate worse beyond chance?
+          uv run --frozen python monitoring/paired_gate.py --candidate candidate/model.bin \
+            --output candidate/paired_gate.json | tee -a "$GITHUB_STEP_SUMMARY" || true
+          # 2. the verdict: same evaluation setup, and not worse in the paired comparison
           uv run --frozen python monitoring/release_gate.py --candidate candidate/metrics.json \
+            --paired candidate/paired_gate.json \
             --report candidate/gate_report.md --decision-file candidate/decision.txt \
             | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Is the candidate a new model?

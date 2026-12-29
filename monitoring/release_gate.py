@@ -95,9 +95,28 @@ def same_model(candidate: dict, baseline: dict) -> bool:
     return True
 
 
-def decision(candidate: dict, baseline: dict) -> str:
+def compare_with_paired(candidate: dict, baseline: dict, paired: dict) -> list[dict]:
+    """The gate when both models were scored on the same jobs (monitoring/paired_gate.py).
+
+    The evaluation setup must still match. The fixed tolerances are then shown for information
+    only (they always pass here): the verdict comes from the intervals of the paired differences.
+    """
+    results = []
+    for r in compare(candidate, baseline):
+        if r["tolerance"] is not None:
+            r = {**r, "passed": True, "check": r["check"] + " (information only)"}
+        results.append(r)
+    for name, m in paired["measures"].items():
+        results.append({"check": f"Paired on week {paired['week']}: {name}, interval {m['low']:+.4f} to {m['high']:+.4f}",
+                        "baseline": m["old"], "candidate": m["new"], "change": m["difference"],
+                        "tolerance": None, "passed": m["verdict"] != "worse"})
+    return results
+
+
+def decision(candidate: dict, baseline: dict, paired: dict | None = None) -> str:
     """blocked: worse than the deployed model; same: nothing new; release: a new model that may go live."""
-    if not released(compare(candidate, baseline)):
+    results = compare_with_paired(candidate, baseline, paired) if paired else compare(candidate, baseline)
+    if not released(results):
         return "blocked"
     return "same" if same_model(candidate, baseline) else "release"
 
@@ -135,14 +154,17 @@ def main() -> int:
     parser.add_argument("--baseline", default=str(ROOT / "model" / "metrics.json"),
                         help="metrics.json of the deployed model (default: model/metrics.json)")
     parser.add_argument("--report", help="also write the comparison to this Markdown file")
+    parser.add_argument("--paired", help="result of monitoring/paired_gate.py for the same candidate: if given, "
+                        "its intervals decide and the fixed tolerances are shown for information only")
     parser.add_argument("--decision-file", help="also write the decision (blocked, same or release) to this file")
     args = parser.parse_args()
 
     candidate = json.loads(Path(args.candidate).read_text())
     baseline = json.loads(Path(args.baseline).read_text())
-    results = compare(candidate, baseline)
+    paired = json.loads(Path(args.paired).read_text()) if args.paired else None
+    results = compare_with_paired(candidate, baseline, paired) if paired else compare(candidate, baseline)
     text = to_markdown(results, candidate, baseline)
-    verdict = decision(candidate, baseline)
+    verdict = decision(candidate, baseline, paired)
     text += {"blocked": "\nDecision: **blocked**, the deployed model stays.\n",
              "same": "\nDecision: **same model** (differences are numerical noise), nothing new to release.\n",
              "release": "\nDecision: **release**, the candidate is a new model and not worse than the deployed one.\n"}[verdict]

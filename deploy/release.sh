@@ -24,8 +24,11 @@ for name in model.bin metrics.json api_cases.json; do
 done
 
 step "1/3 Release gate: candidate against the committed model"
+# With the result of monitoring/paired_gate.py next to the candidate, the paired comparison decides.
+PAIRED=()
+[ -f "$CANDIDATE/paired_gate.json" ] && PAIRED=(--paired "$CANDIDATE/paired_gate.json")
 uv run --frozen python monitoring/release_gate.py --candidate "$CANDIDATE/metrics.json" \
-  --report "$CANDIDATE/gate_report.md" \
+  --report "$CANDIDATE/gate_report.md" ${PAIRED[@]+"${PAIRED[@]}"} \
   || { echo "The candidate is blocked. Nothing was changed." >&2; exit 1; }
 
 step "2/3 Replace the committed model with the candidate"

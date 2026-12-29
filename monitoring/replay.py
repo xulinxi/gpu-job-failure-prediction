@@ -14,9 +14,15 @@ policies decide, at the end of every week, which model serves the next week:
              * replace otherwise
   gated, no stop   the same without the drift stop, to see what the stop costs or saves
 
-Rules fixed before the results were looked at
-  * The stop rule is the alert level the drift report already uses (score PSI >= 0.25), and the
-    tolerances are those of the release gate (AUC 0.01, Brier score 0.005).
+Rules
+  * The stop rule is the alert level the drift report already uses (score PSI >= 0.25); it was
+    fixed before the results were looked at.
+  * "Worse" is decided as in the release gate (monitoring/paired_gate.py): both models score the
+    same jobs, users are resampled, and the candidate is worse only if the whole interval of the
+    difference in AUC or Brier score is on the bad side by more than a small margin. The first
+    version of this replay used fixed tolerances (AUC 0.01, Brier 0.005) instead; a review
+    pointed out that they are inside the noise of one week. The four decisions are the same
+    under both rules.
   * At the end of week k a model only sees what was known then: jobs of the weeks it trains on
     whose outcome was known before week k+1 began. History features are point-in-time already.
   * A candidate is judged on week k, so it is trained on the weeks before k; "always" has no such
@@ -44,7 +50,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from sklearn.metrics import brier_score_loss, roc_auc_score
+from sklearn.metrics import roc_auc_score
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -52,24 +58,25 @@ sys.path.insert(0, str(ROOT))
 import features as F  # noqa: E402
 import train as T  # noqa: E402
 from monitoring import drift as D  # noqa: E402
+from monitoring import paired as P  # noqa: E402
+from monitoring.paired_gate import MARGIN  # noqa: E402
 
 FIRST_TRAIN_WEEKS = (0, 1)        # the first model: trained on weeks 0 and 1
 DECISION_WEEKS = (3, 4, 5, 6)     # at the end of each, decide which model serves the next week
-AUC_TOLERANCE = 0.010             # as in monitoring/release_gate.py (AUC of one week)
-BRIER_TOLERANCE = 0.005
 STOP_PSI = D.ALERT                # 0.25
 BUDGETS = (0.05, 0.10, 0.20)
 POLICIES = ("never", "always", "gated", "gated_no_stop")
 RULE_FEATURE = "group_fail_rate_7d"
 
 
-def decide(serving_auc: float, candidate_auc: float, serving_brier: float, candidate_brier: float,
-           score_psi: float, use_stop: bool = True) -> str:
-    """stop, keep or replace. Pure function, so the rule can be tested without data."""
+def decide(auc_verdict: str, brier_verdict: str, score_psi: float, use_stop: bool = True) -> str:
+    """stop, keep or replace, from the verdicts of the paired comparison and the drift of the week.
+
+    Pure function, so the rule can be tested without data.
+    """
     if use_stop and score_psi >= STOP_PSI:
         return "stop"
-    worse = (serving_auc - candidate_auc > AUC_TOLERANCE) or (candidate_brier - serving_brier > BRIER_TOLERANCE)
-    return "keep" if worse or candidate_auc != candidate_auc else "replace"
+    return "keep" if "worse" in (auc_verdict, brier_verdict) else "replace"
 
 
 def capture(y: np.ndarray, score: np.ndarray, budget: float) -> float:
@@ -96,6 +103,7 @@ class Replay:
         self.X = F.make_feature_frame(rows)
         self.y = rows["failed"].to_numpy().astype(int)
         self.week = rows["week"].to_numpy()
+        self.users = rows["user"].to_numpy()
         self.known_at = rows["known_at"].to_numpy()
         self.start = rows["start_time"].to_numpy()
         self.models: dict[tuple[int, int], object] = {}
@@ -134,15 +142,17 @@ class Replay:
                 current = serving[policy]
                 p_serving = self.scores(current, judged)
                 psi = score_psi(self.scores(current, self.train_mask(*current)), p_serving)
-                verdict = decide(roc_auc_score(y_judged, p_serving), roc_auc_score(y_judged, p_candidate),
-                                 brier_score_loss(y_judged, p_serving), brier_score_loss(y_judged, p_candidate),
-                                 psi, use_stop)
+                users = self.users[judged]
+                auc = P.paired_difference(P.auc, P.auc, y_judged, p_candidate, p_serving, users, True, MARGIN["auc"])
+                brier = P.paired_difference(P.brier, P.brier, y_judged, p_candidate, p_serving, users, False,
+                                            MARGIN["brier"])
+                verdict = decide(auc["verdict"], brier["verdict"], psi, use_stop)
                 entry[policy] = {
                     "serving_trained_on": [0, current[0]], "decision": verdict, "score_psi": psi,
-                    "serving_auc": float(roc_auc_score(y_judged, p_serving)),
-                    "candidate_auc": float(roc_auc_score(y_judged, p_candidate)),
-                    "serving_brier": float(brier_score_loss(y_judged, p_serving)),
-                    "candidate_brier": float(brier_score_loss(y_judged, p_candidate)),
+                    "serving_auc": auc["old"], "candidate_auc": auc["new"],
+                    "auc_difference": {k: auc[k] for k in ("difference", "low", "high", "verdict")},
+                    "serving_brier": brier["old"], "candidate_brier": brier["new"],
+                    "brier_difference": {k: brier[k] for k in ("difference", "low", "high", "verdict")},
                 }
                 if verdict == "replace":
                     serving[policy] = candidate
@@ -170,7 +180,7 @@ class Replay:
         keys = ["auc"] + [f"capture_{int(b * 100)}" for b in BUDGETS]
         return {
             "first_model_trained_on": list(FIRST_TRAIN_WEEKS), "decision_weeks": list(DECISION_WEEKS),
-            "rules": {"stop_score_psi": STOP_PSI, "auc_tolerance": AUC_TOLERANCE, "brier_tolerance": BRIER_TOLERANCE},
+            "rules": {"stop_score_psi": STOP_PSI, "margin": {"auc": MARGIN["auc"], "brier": MARGIN["brier"]}},
             "decisions": decisions, "weeks": weeks,
             "mean": {name: {key: mean(name, key) for key in keys} for name in names},
             "mean_without_week_6": {name: {key: mean(name, key, exclude=6) for key in keys} for name in names},
@@ -193,13 +203,15 @@ def to_markdown(result: dict) -> str:
         "",
         "## What the gated policy decided",
         "",
-        "| End of week | Serving model (trained on weeks) | Score PSI of the week | AUC on the week: serving | candidate | Decision | Without the drift stop |",
-        "|---|---|---|---|---|---|---|",
+        "| End of week | Serving model (trained on weeks) | Score PSI of the week | AUC on the week: serving | candidate | Difference (95% interval, users resampled) | Decision | Without the drift stop |",
+        "|---|---|---|---|---|---|---|---|",
     ]
     for d in result["decisions"]:
         g, n = d["gated"], d["gated_no_stop"]
         lines.append(f"| {d['end_of_week']} | 0 to {g['serving_trained_on'][1]} | {g['score_psi']:.3f} | "
-                     f"{g['serving_auc']:.3f} | {g['candidate_auc']:.3f} | **{g['decision']}** | {n['decision']} |")
+                     f"{g['serving_auc']:.3f} | {g['candidate_auc']:.3f} | {g['auc_difference']['difference']:+.4f} "
+                     f"({g['auc_difference']['low']:+.4f} to {g['auc_difference']['high']:+.4f}) | "
+                     f"**{g['decision']}** | {n['decision']} |")
     lines += ["", "## ROC AUC on the week each policy served", "",
               "| Policy | " + " | ".join(f"Week {w['week']}" for w in result["weeks"]) + " | Mean | Mean without week 6 |",
               "|---|" + "---|" * (len(result["weeks"]) + 2)]

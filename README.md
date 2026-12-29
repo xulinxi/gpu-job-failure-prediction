@@ -14,7 +14,7 @@ before GPU time is wasted.
 | Data | [Alibaba PAI GPU cluster trace 2020](https://github.com/alibaba/clusterdata/tree/master/cluster-trace-gpu-v2020): about 1 million jobs, 69 days, CC BY 4.0 |
 | Task | Binary classification: will the job end with status `Failed`? |
 | Final model | Logistic regression on 27 features, chosen with time-based cross-validation |
-| Result on unseen weeks | ROC AUC 0.943 on all test jobs, 0.854 on a normal week, against 0.759 for a single-feature rule (ranking jobs by the job group's recent failure rate) |
+| Result on unseen weeks | ROC AUC 0.854 on a normal week (95% interval 0.82 to 0.91 when users are resampled), against 0.759 for a single-feature rule (ranking jobs by the job group's recent failure rate). On both test weeks together it is 0.943, which is flattering: one of them contains a burst of failures that is easy to spot |
 | Service | FastAPI and Docker; deployed on AWS Lambda (container image behind a Function URL): [page for people](https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/ui), [live docs](https://teqhdu7f43xavswpiicv27qjw40zuayx.lambda-url.us-east-1.on.aws/docs) |
 
 ![Architecture](images/architecture.png)
@@ -109,6 +109,12 @@ section 5, `uv run python download_data.py` downloads them (about 150 MB compres
 the SHA-256 checksums published by the trace authors and unpacks them into `data/raw/` (see
 section 6).
 
+**Jobs the model was never evaluated on.** 57,591 of the 968,259 jobs in the modelling period
+(5.9%; between 3.6% and 8.0% per week) never reached a final status in the trace (still
+`Running` when it ends, or cut off), so they have no label and are left out of training and
+evaluation, as are 496 finished jobs whose request was not fully recorded (all of them failed).
+A live service would score such jobs too: nothing here says how well.
+
 No account is needed. If the official download server cannot be reached or delivers an incomplete
 file, the script falls back to a mirror kept by one of the trace authors. `train.py` and the
 notebook call the same code, so they also fetch the data by themselves when it is missing.
@@ -186,7 +192,8 @@ How to read it:
   is clearly behind), and all four trained models beat the single-feature rule by a wide margin.
   The simplest one was chosen: it has the best cross-validation score and needs no extra library
   in the service. On the test weeks it also turned out to have the lowest Brier score of the four
-  (0.089 against 0.106 to 0.125).
+  (0.089 against 0.106 to 0.125). That 0.089 includes the burst week; on the normal week it is
+  0.109, against 0.144 for always predicting that week's failure rate.
 * The tie is not a verdict on XGBoost: its grid did not go below 100 trees, although on the one
   fold where the notebook draws learning curves they peak earlier, so 0.909 may understate it
   slightly.
@@ -195,6 +202,33 @@ How to read it:
   without the largest user (0.890).
 * Nearly all of the signal is in the **history**, not in the request: a model that only sees
   what the job asks for reaches 0.55 in cross-validation.
+* **The model mostly tells risky users and job groups from calm ones.** Inside one user it ranks
+  much less well: on the normal test week the AUC computed separately within each user (217
+  users with at least 30 jobs and both outcomes) is 0.66 on average and 0.71 weighted by jobs,
+  against 0.854 overall. "Is this submission riskier than this user's usual one?" is a harder
+  question than the overall number suggests.
+
+**How to read a probability: as a ranking, not literally at the top.** Fixed bins on the normal
+test week ([`monitoring/diagnostics_report.md`](monitoring/diagnostics_report.md)):
+
+| Predicted | Jobs | Observed failure rate |
+|---|---|---|
+| below 0.1 | 64,803 | 0.04 |
+| 0.1 to 0.3 | 27,816 | 0.18 to 0.30 (predicted 0.14 to 0.24: slightly too low) |
+| 0.3 to 0.7 | 11,740 | 0.38 to 0.54 |
+| 0.7 to 0.9 | 4,453 | 0.52 |
+| 0.9 and above | 5,075 | 0.76 |
+
+Up to about 0.6 the numbers can be taken roughly as stated. Above 0.7 the model is overconfident:
+those 9,528 jobs have a mean prediction of 0.88 and 65% of them fail. So on an ordinary week a
+"high" answer means "about half to three quarters of such jobs fail", not "nearly certain".
+Ordinary recalibration does not repair it: isotonic regression fitted on the validation weeks
+still gives these jobs 0.84 on average, and the Brier score only moves from 0.1091 to 0.1072.
+The cause is drift, not a fixed bias: 57% of these jobs belong to the largest user, and that
+week 56% of that user's high-score jobs failed, against 76% for everyone else's. The notebook's
+calibration plot uses bins with equal numbers of jobs, which averages this top end away. The
+decision threshold (0.16) sits in the well-calibrated range, so flagging is not affected; a
+rolling recalibration on the last week or two is the planned fix (section 11).
 
 ### From probability to decision
 
@@ -220,7 +254,11 @@ than half of flagging nothing or flagging everything.
 ├── monitoring/
 │   ├── drift.py            drift report: weekly PSI of inputs and scores, failure rate, quality
 │   ├── drift_report.md     its output for the eight weeks of the trace (also as .json)
-│   ├── release_gate.py     compares a newly trained model with the deployed one
+│   ├── release_gate.py     decides blocked / same / release for a newly trained model
+│   ├── paired_gate.py      both models on the same jobs: is the candidate worse beyond chance?
+│   ├── paired.py           intervals from resampling users, paired differences
+│   ├── diagnostics.py      calibration in fixed bins, ranking inside a user, coverage
+│   ├── diagnostics_report.md   its output (also as .json)
 │   ├── replay.py           replays the trace week by week and compares update policies
 │   └── replay_report.md    its output (also as .json)
 ├── experiments/
@@ -576,6 +614,7 @@ uv run pytest
 | `tests/test_train.py` | The cost function and the choice of the threshold on a toy example with exact values; cross-validation is an expanding window: it trains on all weeks before the validation week, never on the test weeks, and keeps rows, labels and predictions together. The final fit and the hold-out evaluation in `train.py` are not unit-tested: they are checked by running `train.py` (section 6). |
 | `tests/test_explain.py` | The explanation is exact: the intercept plus the 27 contributions reproduces the log-odds scikit-learn predicts, and `/explain` returns the same prediction as `/predict`; every model feature appears once; a numeric feature at its training mean contributes 0; a value the model never saw is scored as the encoder's "infrequent" category; `/explain` rejects what `/predict` rejects; `/model-info` equals `model/metrics.json`; the page is self-contained (no external hosts), writes answers as text, and its history fields and defaults match the service. |
 | `tests/test_monitoring.py` | The drift measures on made-up samples with known answers: PSI against a hand calculation, empty bins, a feature that is mostly zero, values outside the reference range, new categories, and a weekly report that flags the one week that differs; the committed drift report repeats the saved test metrics. A scheduled drift check that fails only on a score alert of the checked week. The quality gate described below. The release gate: a model equal to the deployed one passes, a loss within the tolerance passes and a larger loss is blocked on every measure, a better model always passes, and models evaluated differently or with missing numbers are blocked. |
+| `tests/test_diagnostics.py` | Resampling takes whole users and is reproducible; the interval is wider than when jobs are treated as independent; the paired comparison says worse, better or no relevant difference on made-up models, and a tiny but consistent difference does not block because of the margin; the release gate follows the paired result; calibration bins; AUC inside a user; the committed diagnostics belong to the committed model. |
 | `tests/test_request_log.py` | The request log against a fake table: nothing is logged without a table; the answers are byte for byte the same with and without the log; an entry holds the outcome and coarse facts but never the user or group id; rejected requests are not logged; `/recent-requests` is newest first, summarised and bounded; a broken table never breaks a prediction. |
 | `tests/test_download.py` | Checksum verification of the archive and of the table inside it, extraction into the data folder only, and the fall-back to the mirror when the official download fails or is incomplete (the real download function runs against a fake network). Nothing is downloaded. |
 
@@ -651,12 +690,21 @@ weekly schedule ──> train a candidate ──> release gate ──> drift che
               ./deploy/release.sh (gate again + tests) ──> ./deploy/update.sh ──> live checks ──> keep, or roll back
 ```
 
-* **Release gate.** [`monitoring/release_gate.py`](monitoring/release_gate.py) compares a
-  candidate with the committed model, which is the one deployed, and exits with an error if
-  the candidate is worse by more than a small tolerance: 0.005 on the cross-validated AUC, 0.01
-  on the AUC of the normal test week and without the largest user, 0.005 on the Brier score, 10
-  on the cost per 1,000 jobs. The quality gate above uses fixed floors; this one answers the
-  question that matters for a release, "is it worse than what is running?".
+* **Release gate.** The question for a release is "is it worse than what is running?".
+  [`monitoring/paired_gate.py`](monitoring/paired_gate.py) lets both models score the same
+  jobs of the normal test week and computes the *difference* in AUC, Brier score and cost, with
+  an interval from resampling whole users ([`monitoring/paired.py`](monitoring/paired.py)).
+  The candidate is blocked only if a whole interval is on the bad side by more than a small
+  margin (AUC 0.002, Brier 0.001, cost 2 per 1,000 jobs).
+  [`monitoring/release_gate.py`](monitoring/release_gate.py) adds that both models were
+  evaluated the same way and turns it into the decision *blocked*, *same* or *release*.
+  Two lessons are built in. A fixed tolerance on two separately computed numbers does not
+  work: the AUC of this week has an interval of 0.82 to 0.91, so a tolerance of 0.01 is inside
+  the noise (the first version of the gate did this, and it is still the fallback when only the
+  metrics files are available). And an interval alone is too sharp: the same model retrained
+  on other hardware is worse by 0.00001 in every resample, hence the margin. What stays
+  imperfect: with eight weeks of data the gate looks at a week this README also reports as a
+  test result; a production system would use the newest labelled week, as the replay below does.
 * **Scheduled retraining.** [`.github/workflows/retrain.yml`](.github/workflows/retrain.yml)
   runs every Monday and on demand: it downloads the trace, trains a candidate from scratch,
   runs the release gate and keeps the candidate and the reports as artifacts of the run.
@@ -713,8 +761,11 @@ only outcomes known at that moment, and is then scored on that following week.
 * **Gated**: the loop of this project. A candidate is compared with the serving model on the
   newest week, which neither was trained on. If the scores of that week drifted beyond the
   alert level (PSI of 0.25 or more) the policy **stops** and leaves the decision to a person;
-  if the candidate is worse beyond the gate's tolerance it **keeps** the serving model;
-  otherwise it **replaces** it. The rules were fixed before the results were looked at.
+  if the candidate is worse in the paired comparison of the release gate it **keeps** the
+  serving model; otherwise it **replaces** it. The stop rule was fixed before the results were
+  looked at. The "worse" rule was changed afterwards, from fixed tolerances to the paired
+  comparison, when a review showed the tolerances to be inside the noise; the four decisions
+  are the same under both.
 
 | Served week | 4 | 5 | 6 (burst) | 7 | Mean AUC | Failures among the riskiest 10% of jobs (mean) |
 |---|---|---|---|---|---|---|
@@ -732,10 +783,13 @@ budgets):
   never had a bad candidate to block: it replaced the model three times and stopped once. What
   it costs is visible: a candidate has to be judged on a week it was not trained on, so the
   gated policy serves a model that is one week older (0.899 against 0.904 in week 5).
+  None of these gaps is large next to the uncertainty of a single week (about 0.04 either way
+  when users are resampled): the honest reading is "retraining did not hurt and probably helped
+  a little", not a ranking of the policies.
 * **The drift stop fired exactly once, at the end of the burst week (PSI 0.76), and it was a
   false alarm for the model.** Stopping kept a model two weeks old for week 7 (0.853); replacing
-  would have given 0.854, and the unchecked model trained on the burst week itself did best
-  (0.862). Drift said "the jobs changed", not "the model got worse". That is why the stop asks
+  would have given 0.854, which is the same within any reasonable error, and the unchecked
+  model trained on the burst week itself did best (0.862). Drift said "the jobs changed", not "the model got worse". That is why the stop asks
   a person instead of deciding: the same signal can mean broken data, where keeping the old
   model is right, or a changed world, where a new model is needed.
 * **Every policy with a model beats the rule by a wide margin**; in week 6 nothing does, because
@@ -774,6 +828,13 @@ uv run python monitoring/replay.py       # needs the raw trace, about 20 seconds
 
 * **One cluster, two months.** One user submits 29.5% of the jobs used for modelling, so results
   are also reported without that user.
+* **High probabilities are overconfident, and ranking inside one user is weak** (section 3:
+  jobs scored 0.7 and above fail 65% of the time on a normal week; AUC within a user is about
+  0.66). Use the output to decide which jobs get a cheap check first, not as a literal
+  probability at the top end.
+* **No ground truth comes back.** The live service logs what it answered, but nobody reports
+  whether a job failed, so accuracy in production cannot be monitored, only the inputs and the
+  answers.
 * **The label is a status, not a cause.** The model cannot tell a bug in the user's code from an
   infrastructure problem.
 * **Users without recent history are the weak spot.** For jobs of a user with no outcome known
@@ -789,7 +850,7 @@ uv run python monitoring/replay.py       # needs the raw trace, about 20 seconds
   equal the offline ones: the tests here pin the request features and the model, not that.
 
 Next steps for a production version: live history counters, new data arriving every week, and
-recalibration of the probabilities on recent data. The drift report, the request log, the
+a rolling recalibration of the probabilities on the last week or two (checked in the replay before it goes live), features relative to a user's own baseline with the AUC inside a user as a second measure, an explicit "not enough history" answer for unknown users instead of a confident-looking number, and a model hash in `/model-info` so that an automatically released model can be traced. The drift report, the request log, the
 experiment tracking and the retraining loop of section 10 are the building blocks for that. Two
 steps are still missing: the drift report reads the fixed recording, not the request log (the
 log would first need the outcome of each job reported back), and a passed gate deploys to all

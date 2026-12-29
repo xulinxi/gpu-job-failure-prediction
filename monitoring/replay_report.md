@@ -5,12 +5,12 @@ Four decision points on one trace: an illustration of the method, not proof that
 
 ## What the gated policy decided
 
-| End of week | Serving model (trained on weeks) | Score PSI of the week | AUC on the week: serving | candidate | Decision | Without the drift stop |
-|---|---|---|---|---|---|---|
-| 3 | 0 to 1 | 0.027 | 0.886 | 0.887 | **replace** | replace |
-| 4 | 0 to 2 | 0.019 | 0.910 | 0.910 | **replace** | replace |
-| 5 | 0 to 3 | 0.019 | 0.900 | 0.904 | **replace** | replace |
-| 6 | 0 to 4 | 0.760 | 0.960 | 0.961 | **stop** | replace |
+| End of week | Serving model (trained on weeks) | Score PSI of the week | AUC on the week: serving | candidate | Difference (95% interval, users resampled) | Decision | Without the drift stop |
+|---|---|---|---|---|---|---|---|
+| 3 | 0 to 1 | 0.027 | 0.886 | 0.887 | +0.0005 (-0.0014 to +0.0031) | **replace** | replace |
+| 4 | 0 to 2 | 0.019 | 0.910 | 0.910 | +0.0001 (-0.0011 to +0.0013) | **replace** | replace |
+| 5 | 0 to 3 | 0.019 | 0.900 | 0.904 | +0.0042 (+0.0006 to +0.0062) | **replace** | replace |
+| 6 | 0 to 4 | 0.760 | 0.960 | 0.961 | +0.0015 (-0.0026 to +0.0025) | **stop** | replace |
 
 ## ROC AUC on the week each policy served
 

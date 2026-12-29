@@ -1,0 +1,149 @@
+{
+  "model_trained_at": "2026-12-26T08:03:27+00:00",
+  "normal_week": 7,
+  "jobs_in_normal_week": 113887,
+  "uncertainty": {
+    "week_7_auc": {
+      "value": 0.8540814102291088,
+      "low": 0.8215265970764728,
+      "high": 0.9052730119895899,
+      "users": 719,
+      "resamples": 300
+    },
+    "all_test_auc": {
+      "value": 0.9430437073294669,
+      "low": 0.87111925454401,
+      "high": 0.9493798596673013,
+      "users": 877,
+      "resamples": 300
+    },
+    "week_7_brier": {
+      "value": 0.10911699656814682,
+      "low": 0.07372205160338992,
+      "high": 0.13536161773431216,
+      "users": 719,
+      "resamples": 300
+    }
+  },
+  "calibration": {
+    "bins": [
+      {
+        "from": 0.0,
+        "to": 0.1,
+        "jobs": 64803,
+        "mean_predicted": 0.040012845270793095,
+        "observed": 0.03860932364242396
+      },
+      {
+        "from": 0.1,
+        "to": 0.2,
+        "jobs": 19969,
+        "mean_predicted": 0.13776000190254412,
+        "observed": 0.17742500876358355
+      },
+      {
+        "from": 0.2,
+        "to": 0.3,
+        "jobs": 7847,
+        "mean_predicted": 0.2440889109550473,
+        "observed": 0.2957818274499809
+      },
+      {
+        "from": 0.3,
+        "to": 0.4,
+        "jobs": 4351,
+        "mean_predicted": 0.34364558896980046,
+        "observed": 0.4228912893587681
+      },
+      {
+        "from": 0.4,
+        "to": 0.5,
+        "jobs": 2646,
+        "mean_predicted": 0.44773917045152095,
+        "observed": 0.3786848072562358
+      },
+      {
+        "from": 0.5,
+        "to": 0.6,
+        "jobs": 2701,
+        "mean_predicted": 0.5479777218767885,
+        "observed": 0.5409107737874861
+      },
+      {
+        "from": 0.6,
+        "to": 0.7,
+        "jobs": 2042,
+        "mean_predicted": 0.6509877697790958,
+        "observed": 0.5284035259549461
+      },
+      {
+        "from": 0.7,
+        "to": 0.8,
+        "jobs": 2388,
+        "mean_predicted": 0.7505410953140773,
+        "observed": 0.5829145728643216
+      },
+      {
+        "from": 0.8,
+        "to": 0.9,
+        "jobs": 2065,
+        "mean_predicted": 0.8517058528228735,
+        "observed": 0.4411622276029056
+      },
+      {
+        "from": 0.9,
+        "to": 1.0,
+        "jobs": 5075,
+        "mean_predicted": 0.958063007431836,
+        "observed": 0.7603940886699507
+      }
+    ],
+    "from_0.7_to_0.9": {
+      "jobs": 4453,
+      "mean_predicted": 0.7974544625396923,
+      "observed": 0.5171794295980238
+    },
+    "from_0.9": {
+      "jobs": 5075,
+      "mean_predicted": 0.958063007431836,
+      "observed": 0.7603940886699507
+    },
+    "from_0.7": {
+      "jobs": 9528,
+      "mean_predicted": 0.8830011003784443,
+      "observed": 0.6467254408060453,
+      "share_of_largest_user": 0.5692695214105793,
+      "largest_user_failure_rate_in_week": 0.22230498778380312,
+      "largest_user_observed_here": 0.5643436578171092,
+      "other_users_observed_here": 0.7556042884990254
+    },
+    "brier": 0.10911699656814682,
+    "brier_constant_week_rate": 0.14425953606009823,
+    "isotonic_fitted_on_validation_weeks": {
+      "brier": 0.10716492816949597,
+      "from_0.7_of_the_original_scores": {
+        "mean_predicted": 0.8419203609612875,
+        "observed": 0.6467254408060453
+      }
+    }
+  },
+  "ranking": {
+    "overall_auc": 0.8540814102291088,
+    "within_user": {
+      "users": 217,
+      "jobs": 106303,
+      "min_jobs": 30,
+      "mean": 0.6563260042922021,
+      "weighted_by_jobs": 0.7074302486931706,
+      "median": 0.6672727272727272
+    }
+  },
+  "coverage": {
+    "jobs_in_modelling_period": 968259,
+    "without_final_status": 57591,
+    "share": 0.059478920412823426,
+    "share_per_week_min": 0.036360074739316496,
+    "share_per_week_max": 0.07952591387312094,
+    "incomplete_request": 496
+  }
+}

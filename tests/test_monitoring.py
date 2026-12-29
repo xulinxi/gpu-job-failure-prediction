@@ -251,15 +251,14 @@ from monitoring import replay as R  # noqa: E402
 
 
 def test_replay_decision_rule():
-    same = dict(serving_auc=0.90, candidate_auc=0.90, serving_brier=0.10, candidate_brier=0.10)
-    assert R.decide(**same, score_psi=0.02) == "replace"
-    assert R.decide(**(same | {"candidate_auc": 0.895}), score_psi=0.02) == "replace"      # inside the tolerance
-    assert R.decide(**(same | {"candidate_auc": 0.88}), score_psi=0.02) == "keep"
-    assert R.decide(**(same | {"candidate_brier": 0.11}), score_psi=0.02) == "keep"
-    assert R.decide(**(same | {"candidate_auc": float("nan")}), score_psi=0.02) == "keep"
+    none = "no relevant difference"
+    assert R.decide(none, none, score_psi=0.02) == "replace"
+    assert R.decide("better", none, score_psi=0.02) == "replace"
+    assert R.decide("worse", none, score_psi=0.02) == "keep"
+    assert R.decide("better", "worse", score_psi=0.02) == "keep"
     # drift beyond the alert level stops the automatic decision, whatever the candidate looks like
-    assert R.decide(**(same | {"candidate_auc": 0.99}), score_psi=R.STOP_PSI) == "stop"
-    assert R.decide(**(same | {"candidate_auc": 0.99}), score_psi=0.9, use_stop=False) == "replace"
+    assert R.decide("better", "better", score_psi=R.STOP_PSI) == "stop"
+    assert R.decide("better", "better", score_psi=0.9, use_stop=False) == "replace"
 
 
 def test_replay_capture_is_the_share_of_failures_in_the_top_of_the_ranking():
@@ -289,8 +288,9 @@ def test_the_committed_replay_report_is_complete_and_consistent():
     for d in report["decisions"]:
         for policy, use_stop in (("gated", True), ("gated_no_stop", False)):
             g = d[policy]
-            assert g["decision"] == R.decide(g["serving_auc"], g["candidate_auc"], g["serving_brier"],
-                                             g["candidate_brier"], g["score_psi"], use_stop)
+            assert g["decision"] == R.decide(g["auc_difference"]["verdict"], g["brier_difference"]["verdict"],
+                                             g["score_psi"], use_stop)
+            assert g["auc_difference"]["low"] <= g["auc_difference"]["difference"] <= g["auc_difference"]["high"]
     for w in report["weeks"]:
         assert set(w["policies"]) == set(R.POLICIES)
         assert w["policies"]["never"]["trained_on"] == list(R.FIRST_TRAIN_WEEKS)
