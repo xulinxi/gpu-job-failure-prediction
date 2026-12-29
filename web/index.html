@@ -179,6 +179,13 @@
         that is easy to spot; the normal week and the row without the largest user are the fairer reading.</p>
       <div style="overflow:auto"><table id="test"></table></div>
     </div>
+    <div class="card" style="margin-top:16px" id="recent-card" hidden>
+      <h2>Recent requests to this service</h2>
+      <p class="sub" id="recent-sub"></p>
+      <div style="overflow:auto"><table id="recent"></table></div>
+      <p class="note">What the running service answered, newest first. No user or group ids are stored; entries are deleted
+        after 30 days. A check you run on the other tab shows up here after a reload.</p>
+    </div>
     <p class="note" id="trained"></p>
   </section>
 </main>
@@ -317,6 +324,23 @@ function dashboard(info) {
   $("trained").textContent = "Model: " + info.model + ", " + info.features + " features, trained " + info.trained_at.slice(0, 10) + " on " + info.train_jobs.toLocaleString() +
     " jobs (weeks " + info.train_weeks.join(" to ") + "). History snapshot: " + info.snapshot.users.toLocaleString() + " users, " + info.snapshot.groups.toLocaleString() + " job groups.";
 }
+function recentRequests(log) {
+  if (!log.enabled) return;
+  $("recent-card").hidden = false;
+  if (!log.summary) { $("recent-sub").textContent = log.error ?? "No requests have been logged yet."; return; }
+  const s = log.summary;
+  $("recent-sub").textContent = "Last " + s.requests + " requests: " + (100 * s.flagged_share).toFixed(0) + "% flagged, mean probability " +
+    (100 * s.mean_probability).toFixed(1) + "%.";
+  const table = $("recent"); table.replaceChildren();
+  const head = el("tr"); for (const name of ["Time (UTC)", "Probability", "Risk", "Tasks", "Instances", "GPUs", "User history", "Group history"]) head.append(el("th", "", name));
+  table.append(head);
+  for (const item of log.items) {
+    const row = el("tr");
+    for (const text of [item.time.replace("T", " ").slice(0, 19), (100 * item.failure_probability).toFixed(1) + "%", item.risk_level,
+                        String(item.tasks), String(item.instances), String(item.gpus), item.user_history, item.group_history]) row.append(el("td", "", text));
+    table.append(row);
+  }
+}
 function selectTab(which) {
   for (const name of ["predict", "dash"]) { $("tab-" + name).setAttribute("aria-selected", String(name === which)); $("panel-" + name).hidden = name !== which; }
 }
@@ -337,6 +361,7 @@ async function start() {
       button.addEventListener("click", () => { loadExample(example.value); estimate(); }); $("examples").append(button);
     }
     dashboard(await (await fetch("/model-info")).json());
+    recentRequests(await (await fetch("/recent-requests")).json());
   } catch (problem) { $("error").textContent = "Could not load the service description: " + problem; }
 }
 start();

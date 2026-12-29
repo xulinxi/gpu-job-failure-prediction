@@ -33,11 +33,12 @@ RUN uv sync --frozen --no-dev --no-install-project --no-cache
 # Application code, the page for people (web/index.html) and the trained model (written by
 # train.py). The chmod makes them readable for the non-root user below, whatever their
 # permissions are on the build machine.
-COPY features.py explain.py predict.py ./
+COPY features.py explain.py request_log.py predict.py ./
 COPY web/index.html ./web/index.html
 COPY model/model.bin ./model/model.bin
-RUN chmod 644 features.py explain.py predict.py model/model.bin web/index.html && chmod 755 model web \
-    && python -m compileall -q features.py explain.py predict.py
+RUN chmod 644 features.py explain.py request_log.py predict.py model/model.bin web/index.html \
+    && chmod 755 model web \
+    && python -m compileall -q features.py explain.py request_log.py predict.py
 
 # Do not run as root.
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin app

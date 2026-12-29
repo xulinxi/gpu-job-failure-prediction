@@ -215,6 +215,7 @@ than half of flagging nothing or flagging everything.
 ├── train.py                trains the final model and saves it
 ├── predict.py              FastAPI web service
 ├── explain.py              splits one prediction into a contribution per feature
+├── request_log.py          optional log of the predictions the live service made (DynamoDB)
 ├── web/index.html          page for people: check a job, see what drives the risk, dashboard
 ├── monitoring/
 │   ├── drift.py            drift report: weekly PSI of inputs and scores, failure rate, quality
@@ -226,14 +227,16 @@ than half of flagging nothing or flagging everything.
 │   ├── model.bin           trained pipeline + threshold + history snapshot (written by train.py)
 │   └── metrics.json        cross-validation and test metrics of the saved model
 ├── tests/                  unit tests (features, point-in-time logic, API, explanation and
-│                           page, threshold, download)
+│                           page, request log, threshold, download)
 ├── .github/workflows/      ci.yml: tests, Docker build and smoke test on pushes to main and on
-│                           pull requests; retrain.yml: weekly retraining, release gate and
-│                           drift check
+│                           pull requests; retrain.yml: weekly retraining, release gate,
+│                           drift check and gated automatic deployment
 ├── Dockerfile
 ├── .dockerignore           only the files the image needs are sent to the build
 ├── deploy/                 AWS Lambda deployment, smoke test and teardown scripts; release.sh
-│                           promotes a retrained model if it passes the gate and the tests
+│                           promotes a retrained model if it passes the gate and the tests;
+│                           update.sh rolls out a new image and rolls back if the live
+│                           answers are wrong; github_deploy_role.sh lets GitHub Actions do it
 ├── images/                 figures used in this README
 ├── pyproject.toml          dependencies
 ├── uv.lock                 exact locked versions
@@ -410,8 +413,8 @@ Other endpoints: `GET /health` (liveness) and `GET /` (model information).
 
 ### A page for people and an explanation of each answer
 
-The API is made for programs. Three additions make the same model usable by a person; they add
-no dependency and do not change `/predict`.
+The API is made for programs. These additions make the same model usable by a person; they do
+not change `/predict`.
 
 * **`GET /ui`** is a single self-contained page ([`web/index.html`](web/index.html), no external
   scripts or fonts). *Check a job*: pick one of the three examples or fill in a job, and the page
@@ -421,10 +424,13 @@ no dependency and do not change `/predict`.
 
   ![The page: one job checked, with what drives the estimate](images/ui_check_a_job.png)
 
-  ![The dashboard tab](images/ui_dashboard.png)
+  ![The dashboard tab, with the recent requests of the live service](images/ui_dashboard.png)
 
 * **`POST /explain`** takes the same request as `/predict` and returns the same prediction plus
   one contribution per model feature (27), in log-odds, largest first.
+* **`GET /recent-requests`** returns the newest predictions of the running service, if it keeps a
+  request log (section 10); the dashboard tab shows them. Without a log it answers
+  `{"enabled": false}` and the page hides the panel.
 * **`GET /model-info`** returns the cross-validation and test metrics that `train.py` stored
   with the model; the dashboard reads them from there.
 
@@ -505,10 +511,13 @@ as locally and in the tests.
 
 ![Smoke test against the live Lambda URL](images/lambda_smoke_test.png)
 
-Measured on this deployment: a cold start (first call after a quiet period) answered in about
-4.7 s, of which 3.6 to 3.7 s is Lambda's reported init time (two forced cold starts); the very
-first call after each of the two deployments took 20 to 26 s. A warm call takes about 0.15 s end to end and
-about 55 ms inside the function, with about 305 MB of memory used. In this deployment the
+Measured on this deployment, with the request log switched on: a cold start (first call after a
+quiet period) answered in 5.4 and 6.6 s (two forced cold starts), of which 3.8 to 5.2 s is
+Lambda's reported init time and about 1 s is the first write to the request log; the very first
+call after a deployment took 20 to 26 s. A warm call takes about 0.21 s end to end and about
+65 ms inside the function, with about 340 MB of memory used. Without the request log the same
+numbers were 4.7 s, 0.15 s, a few milliseconds and 305 MB: writing one log entry costs about
+60 ms per request, which is the price of knowing what the service answered. In this deployment the
 account's Lambda quota (10 parallel executions) was too small to reserve 5 for the function, so
 `deploy.sh` printed its warning and the account quota of 10 is the limit. The service will be
 removed with `deploy/teardown.sh` after the peer-review period; the screenshot stays as the
@@ -537,7 +546,8 @@ arguments that start with a slash, such as the name of the log group.
 | Resource | Purpose |
 |---|---|
 | ECR repository `computeguard-predict` | private registry for the Docker image (keeps the two newest images) |
-| IAM role `computeguard-predict-lambda` | execution role that may only write logs |
+| IAM role `computeguard-predict-lambda` | execution role that may write logs and may add items to, and read them from, the one table below |
+| DynamoDB table `computeguard-predict-requests` | the request log: provisioned with 2 read and 2 write units, entries expire after 30 days (`REQUEST_LOG=off ./deploy/deploy.sh` leaves it out) |
 | CloudWatch log group | logs, kept for 14 days |
 | Lambda function `computeguard-predict` | the container (arm64), 1024 MB memory, 30 s timeout, at most 5 parallel requests (reserved concurrency; if the account's Lambda quota is too small to reserve it, `deploy.sh` prints a warning and the account quota is the limit) |
 | Function URL | public HTTPS endpoint without authentication |
@@ -547,7 +557,9 @@ a step fails. Its last line is the teardown command with the Region and the name
 `teardown.sh` lists everything it could not delete and then ends with an error; if it finds none
 of the regional resources, it says that they may exist in another Region.
 Cost: Lambda's free tier covers 1 million requests per month; storing the image costs a few cents
-per month.
+per month. The table uses provisioned capacity on purpose, because DynamoDB's always-free
+allowance (25 read and 25 write units per Region) covers provisioned capacity and not on-demand
+requests.
 
 ## 10. Tests
 
@@ -562,6 +574,7 @@ uv run pytest
 | `tests/test_train.py` | The cost function and the choice of the threshold on a toy example with exact values; cross-validation is an expanding window: it trains on all weeks before the validation week, never on the test weeks, and keeps rows, labels and predictions together. The final fit and the hold-out evaluation in `train.py` are not unit-tested: they are checked by running `train.py` (section 6). |
 | `tests/test_explain.py` | The explanation is exact: the intercept plus the 27 contributions reproduces the log-odds scikit-learn predicts, and `/explain` returns the same prediction as `/predict`; every model feature appears once; a numeric feature at its training mean contributes 0; a value the model never saw is scored as the encoder's "infrequent" category; `/explain` rejects what `/predict` rejects; `/model-info` equals `model/metrics.json`; the page is self-contained (no external hosts), writes answers as text, and its history fields and defaults match the service. |
 | `tests/test_monitoring.py` | The drift measures on made-up samples with known answers: PSI against a hand calculation, empty bins, a feature that is mostly zero, values outside the reference range, new categories, and a weekly report that flags the one week that differs; the committed drift report repeats the saved test metrics. A scheduled drift check that fails only on a score alert of the checked week. The quality gate described below. The release gate: a model equal to the deployed one passes, a loss within the tolerance passes and a larger loss is blocked on every measure, a better model always passes, and models evaluated differently or with missing numbers are blocked. |
+| `tests/test_request_log.py` | The request log against a fake table: nothing is logged without a table; the answers are byte for byte the same with and without the log; an entry holds the outcome and coarse facts but never the user or group id; rejected requests are not logged; `/recent-requests` is newest first, summarised and bounded; a broken table never breaks a prediction. |
 | `tests/test_download.py` | Checksum verification of the archive and of the table inside it, extraction into the data folder only, and the fall-back to the mirror when the official download fails or is incomplete (the real download function runs against a fake network). Nothing is downloaded. |
 
 The tests need neither the raw data nor a retraining run: they use the committed model and example
@@ -596,7 +609,18 @@ On this trace it flags exactly the week the analysis already singled out: in wee
 of failures by one user, the score PSI is 0.72 (alert) and 16 of the 27 features are on alert,
 while the normal week 7 stays stable at 0.04. Two honest limits: the PSI levels (0.1 and 0.25)
 are a convention, and this is a report on recorded weeks, not a monitor wired to the live
-service, which stores no requests.
+service. The live service keeps its own, separate record (next paragraph).
+
+**Request log of the live service.** [`request_log.py`](request_log.py) writes one entry per
+prediction to a DynamoDB table, and the dashboard tab of the page shows the newest ones
+(`GET /recent-requests`): time, probability, risk level, the size of the job and where the
+history came from. The rules it follows: it stores **no user or group ids** and no network
+addresses, because the URL is public; entries expire after 30 days; it can never fail or change
+a prediction (every error is caught, short timeouts, no retries; tests cover a broken table);
+and it is off unless `REQUEST_LOG_TABLE` is set, so a local run or the Docker container needs
+no AWS account. What it is not yet: the entries have no outcome, because nobody reports back
+whether a job failed, so they show what the service answered and how often it flagged, not how
+accurate it was.
 
 **Experiment tracking.** [`experiments/track_mlflow.py`](experiments/track_mlflow.py) repeats the
 time-based cross-validation for several regularisation strengths and logs each as an
@@ -620,7 +644,9 @@ together so that a new model reaches the service only after two checks.
 ```
 weekly schedule ──> train a candidate ──> release gate ──> drift check ──> artifacts + email on failure
                                               │
-a person decides ──> ./deploy/release.sh ──> gate again + tests ──> commit ──> ./deploy/deploy.sh ──> smoke test
+                                              │ passed, and the candidate is a different model
+                                              ▼
+              ./deploy/release.sh (gate again + tests) ──> ./deploy/update.sh ──> live checks ──> keep, or roll back
 ```
 
 * **Release gate.** [`monitoring/release_gate.py`](monitoring/release_gate.py) compares a
@@ -638,21 +664,38 @@ a person decides ──> ./deploy/release.sh ──> gate again + tests ──> 
   repository owner, so no mail service, secret or address is needed. Shifts of single features
   are only printed as warnings, because a few of them cross the level in almost every week.
 * **Release.** `./deploy/release.sh candidate` runs the gate again, replaces the committed
-  model, runs all tests against it and puts the old model back if they fail. Committing and
-  `./deploy/deploy.sh` stay manual on purpose: the workflow holds no cloud credentials, and a
-  person looks at the comparison before a model goes live.
+  model, runs all tests against it and puts the old model back if they fail.
+* **Automatic deployment with rollback.** When the gate and the drift check passed and the
+  candidate is a different model from the committed one, the `deploy` job of the workflow
+  releases it: `release.sh`, then [`deploy/update.sh`](deploy/update.sh) builds the image,
+  updates the Lambda function and checks the live service twice: the smoke test, and
+  [`deploy/live_parity.py`](deploy/live_parity.py), which sends ten recorded requests and
+  compares the answers with what the model in the checkout predicts. If either check fails the
+  function goes back to the image it ran before, and the run fails (which is the email alert).
+* **No stored key.** The job gets a short-lived AWS token through OpenID Connect.
+  [`deploy/github_deploy_role.sh`](deploy/github_deploy_role.sh) creates the role it assumes:
+  it can be assumed only by this repository's `main` branch (not by a pull request or a fork),
+  and it may only push images to the one ECR repository and update the code of the one
+  function. It cannot create or delete anything. Only the `deploy` job has the permission to
+  request the token.
 
 ```bash
 uv run python train.py --output candidate/model.bin --test-cases candidate/api_cases.json
 uv run python monitoring/release_gate.py --candidate candidate/metrics.json    # exit code 1 = blocked
 uv run python monitoring/drift.py --output candidate/drift --fail-on-alert     # exit code 2 = alert
 ./deploy/release.sh candidate
+./deploy/update.sh                                                             # exit code 1 = rolled back
 ```
 
 What this does and does not show: the trace is a fixed recording, so every scheduled run trains
-the same model and the gate reports a tie; the blocked path is exercised by the tests and by
-running the drift check on the burst week (`--week 6`, or the `drift_week` input of the
-workflow). With a live source of new jobs the same loop would see real change.
+the same model, the gate reports a tie and the deployment is skipped as "nothing new to
+release"; the `force_deploy` input of the workflow runs it anyway. The blocked path is
+exercised by the tests and by running the drift check on the burst week (`--week 6`, or the
+`drift_week` input). The rollback was rehearsed for real: with one expected answer changed on
+purpose, `update.sh` deployed the image, saw one of ten live answers differ, put the previous
+image back and ended with exit code 1. One thing to know: the workflow never commits, so after
+an automatic release the running model would be the candidate stored with that run until
+someone commits it. With a live source of new jobs the same loop would see real change.
 
 ## 11. Limitations and next steps
 
@@ -673,10 +716,11 @@ workflow). With a live source of new jobs the same loop would see real change.
   equal the offline ones: the tests here pin the request features and the model, not that.
 
 Next steps for a production version: live history counters, new data arriving every week, and
-recalibration of the probabilities on recent data. The drift report, the experiment
-tracking and the retraining loop of section 10 are the building blocks for that: a production system
-would feed them the requests it actually receives instead of a fixed recording, and could then
-let a passed gate deploy on its own, for example to a small share of the traffic first.
+recalibration of the probabilities on recent data. The drift report, the request log, the
+experiment tracking and the retraining loop of section 10 are the building blocks for that. Two
+steps are still missing: the drift report reads the fixed recording, not the request log (the
+log would first need the outcome of each job reported back), and a passed gate deploys to all
+traffic at once, where a production system would start with a small share.
 
 ## 12. Where to find each evaluation criterion
 

@@ -12,6 +12,7 @@ dependencies = [
     "numpy>=2.0",
     "pandas>=2.2",
     "scikit-learn>=1.10",
+    "boto3>=1.40",
 ]
 
 # Development dependencies: the notebook (model comparison, charts) and the tests.

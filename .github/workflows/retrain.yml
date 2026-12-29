@@ -9,8 +9,18 @@
 # owner by email (Settings > Notifications > Actions). That email is the alert: the workflow
 # needs no secret, no cloud account and no address in the repository.
 #
-# The workflow never commits and never deploys. Releasing a candidate is a decision for a
-# person: download the artifact, run ./deploy/release.sh on it, commit, run ./deploy/deploy.sh.
+#   4. deploy: when the candidate passed everything above AND is a different model from the
+#      committed one, it is released automatically: release gate and tests once more
+#      (deploy/release.sh), then deploy/update.sh builds the image, updates the Lambda function,
+#      checks the live answers and goes back to the previous image if they are wrong.
+#
+# The trace is a fixed recording, so a scheduled run trains the same model again and step 4 is
+# skipped ("nothing new to release"). The input force_deploy runs it anyway, to show the path.
+#
+# No key is stored: the deploy job gets a short-lived AWS token through OpenID Connect for a
+# role that may only push this image and update this function, and only from the main branch
+# of this repository (deploy/github_deploy_role.sh). The workflow never commits, so after an
+# automatic release the running model is the candidate kept as an artifact of that run.
 name: Retrain and monitor
 
 on:
@@ -22,6 +32,10 @@ on:
         description: "Week to check for drift (empty = the newest; 6 is the burst week and shows a failing check)"
         required: false
         default: ""
+      force_deploy:
+        description: "Deploy the candidate even if it is the same model as the committed one"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -31,6 +45,8 @@ jobs:
     name: Retrain, release gate, drift check
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      changed: ${{ steps.compare.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install uv
@@ -53,6 +69,18 @@ jobs:
           set -o pipefail
           uv run --frozen python monitoring/release_gate.py --candidate candidate/metrics.json \
             --report candidate/gate_report.md | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Is the candidate a different model?
+        id: compare
+        run: |
+          changed="$(uv run --frozen python - <<'PY'
+          import json
+          skip = {"trained_at", "versions"}          # differ in every run without the model differing
+          load = lambda path: {k: v for k, v in json.load(open(path)).items() if k not in skip}
+          print("true" if load("candidate/metrics.json") != load("model/metrics.json") else "false")
+          PY
+          )"
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "Candidate differs from the committed model: $changed" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Drift check (deployed model, newest week)
         if: always()
         env:
@@ -77,3 +105,41 @@ jobs:
           name: candidate-${{ github.run_id }}
           path: candidate/
           retention-days: 14
+
+  deploy:
+    name: Release the candidate to AWS Lambda
+    needs: retrain            # only after the release gate and the drift check passed
+    if: >-
+      github.repository == 'xulinxi/gpu-job-failure-prediction' && github.ref == 'refs/heads/main' &&
+      (needs.retrain.outputs.changed == 'true' || inputs.force_deploy)
+    runs-on: ubuntu-24.04-arm   # the function is arm64: build the image natively
+    timeout-minutes: 20
+    concurrency: deploy-computeguard-predict
+    permissions:
+      contents: read
+      id-token: write           # for the short-lived AWS token; no other job has it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
+        with:
+          version: "0.7.19"
+      - name: Install the locked dependencies
+        run: uv sync --frozen
+      - name: Fetch the candidate of this run
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: candidate-${{ github.run_id }}
+          path: candidate
+      - name: Release gate and tests once more, then make the candidate the model
+        run: ./deploy/release.sh candidate
+      - name: Short-lived AWS credentials (OpenID Connect, no stored key)
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3
+        with:
+          role-to-assume: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: us-east-1
+          mask-aws-account-id: true
+      - name: Update the function, check the live answers, roll back if they are wrong
+        env:
+          IMAGE_TAG: ci-${{ github.run_id }}
+        run: ./deploy/update.sh

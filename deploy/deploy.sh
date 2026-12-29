@@ -12,7 +12,9 @@
 #
 # What it creates (names, sizes and the Region can be overridden with environment variables)
 #   * ECR repository         $APP_NAME               private, keeps the two newest images
-#   * IAM role               $APP_NAME-lambda        may only write logs
+#   * IAM role               $APP_NAME-lambda        may write logs and use the one table below
+#   * DynamoDB table         $APP_NAME-requests      request log, 2 read and 2 write units
+#                                                    (REQUEST_LOG=off skips it)
 #   * CloudWatch log group   /aws/lambda/$APP_NAME   14 days retention
 #   * Lambda function        $APP_NAME               container image, 1024 MB, 30 s timeout
 #   * Function URL           public, no authentication (anyone with the URL can call it)
@@ -30,8 +32,10 @@ MEMORY_MB="${MEMORY_MB:-1024}"
 TIMEOUT_S="${TIMEOUT_S:-30}"
 MAX_CONCURRENCY="${MAX_CONCURRENCY:-5}"    # upper bound on parallel requests (cost guard)
 LOG_RETENTION_DAYS="${LOG_RETENTION_DAYS:-14}"
+REQUEST_LOG="${REQUEST_LOG:-on}"          # on: keep a log of predictions in DynamoDB; off: no table
 ROLE_NAME="$APP_NAME-lambda"
 LOG_GROUP="/aws/lambda/$APP_NAME"
+TABLE_NAME="$APP_NAME-requests"
 
 cd "$(dirname "$0")/.."
 step() { printf '\n==> %s\n' "$*"; }
@@ -70,7 +74,7 @@ case "$MEDIA_TYPE" in
   *index*|*list*) echo "The pushed image is an image index; Lambda needs a single-platform manifest." >&2; exit 1 ;;
 esac
 
-step "IAM role (write logs only)"
+step "IAM role (write logs; the request log table is added below)"
 if ! aws iam get-role --role-name "$ROLE_NAME" >/dev/null 2>&1; then
   aws iam create-role --role-name "$ROLE_NAME" \
     --assume-role-policy-document file://deploy/trust-policy.json \
@@ -80,6 +84,35 @@ fi
 aws iam attach-role-policy --role-name "$ROLE_NAME" \
   --policy-arn arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
 ROLE_ARN="$(aws iam get-role --role-name "$ROLE_NAME" --query Role.Arn --output text)"
+
+if [ "$REQUEST_LOG" = "on" ]; then
+  step "Request log table (DynamoDB, provisioned 2 read / 2 write units)"
+  # Provisioned mode on purpose: DynamoDB's always-free allowance (25 units per Region) covers
+  # provisioned capacity, not on-demand requests. A burst above 2 writes per second is dropped
+  # by the service's logger, never by the prediction.
+  if ! aws dynamodb describe-table --table-name "$TABLE_NAME" >/dev/null 2>&1; then
+    aws dynamodb create-table --table-name "$TABLE_NAME" \
+      --attribute-definitions AttributeName=pk,AttributeType=S AttributeName=sk,AttributeType=S \
+      --key-schema AttributeName=pk,KeyType=HASH AttributeName=sk,KeyType=RANGE \
+      --billing-mode PROVISIONED --provisioned-throughput ReadCapacityUnits=2,WriteCapacityUnits=2 \
+      --query TableDescription.TableStatus --output text
+    aws dynamodb wait table-exists --table-name "$TABLE_NAME"
+  fi
+  TTL_STATUS="$(aws dynamodb describe-time-to-live --table-name "$TABLE_NAME" \
+    --query TimeToLiveDescription.TimeToLiveStatus --output text)"
+  case "$TTL_STATUS" in
+    ENABLED|ENABLING) ;;
+    *) aws dynamodb update-time-to-live --table-name "$TABLE_NAME" \
+         --time-to-live-specification "Enabled=true,AttributeName=expires_at" >/dev/null ;;
+  esac
+  TABLE_ARN="$(aws dynamodb describe-table --table-name "$TABLE_NAME" --query Table.TableArn --output text)"
+  # The function may add items to this one table and read them back; nothing else.
+  aws iam put-role-policy --role-name "$ROLE_NAME" --policy-name request-log --policy-document \
+    "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":[\"dynamodb:PutItem\",\"dynamodb:Query\"],\"Resource\":\"$TABLE_ARN\"}]}"
+  FUNCTION_ENV="Variables={REQUEST_LOG_TABLE=$TABLE_NAME}"
+else
+  FUNCTION_ENV="Variables={}"
+fi
 
 step "Log group with $LOG_RETENTION_DAYS days retention"
 aws logs create-log-group --log-group-name "$LOG_GROUP" 2>/dev/null || true
@@ -91,7 +124,8 @@ if aws lambda get-function --function-name "$APP_NAME" >/dev/null 2>&1; then
     --architectures "$LAMBDA_ARCH" --query LastUpdateStatus --output text
   aws lambda wait function-updated-v2 --function-name "$APP_NAME"
   aws lambda update-function-configuration --function-name "$APP_NAME" \
-    --memory-size "$MEMORY_MB" --timeout "$TIMEOUT_S" --query LastUpdateStatus --output text
+    --memory-size "$MEMORY_MB" --timeout "$TIMEOUT_S" --environment "$FUNCTION_ENV" \
+    --query LastUpdateStatus --output text
   aws lambda wait function-updated-v2 --function-name "$APP_NAME"
 else
   # A new IAM role needs some seconds before Lambda can use it, so a failed attempt is repeated.
@@ -101,6 +135,7 @@ else
     if out="$(aws lambda create-function --function-name "$APP_NAME" \
          --package-type Image --code "ImageUri=$IMAGE_URI" --role "$ROLE_ARN" \
          --architectures "$LAMBDA_ARCH" --memory-size "$MEMORY_MB" --timeout "$TIMEOUT_S" \
+         --environment "$FUNCTION_ENV" \
          --description "ComputeGuard Predict: GPU job failure prediction (FastAPI in a container)" \
          --query FunctionArn --output text 2>&1)"; then
       echo "$out"; created="yes"; break

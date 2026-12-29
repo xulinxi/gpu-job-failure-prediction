@@ -33,6 +33,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 import explain as E
 import features as F
+import request_log
 
 if TYPE_CHECKING:
     import pandas as pd
@@ -300,6 +301,13 @@ def predict_job(job: JobRequest) -> Prediction:
     return score_job(job)[0]
 
 
+def log_request(endpoint: str, job: JobRequest, prediction: Prediction) -> None:
+    """Hand the outcome to the optional request log. It stores no ids and never raises."""
+    request_log.record(endpoint, prediction.model_dump(), tasks=len(job.tasks),
+                       instances=sum(task.instances for task in job.tasks),
+                       gpus=sum(task.instances * task.gpus for task in job.tasks))
+
+
 def explain_job(job: JobRequest) -> Explanation:
     prediction, X = score_job(job)
     base, parts = E.contributions(PIPELINE, X)
@@ -317,6 +325,7 @@ def root() -> dict:
         "predict": "POST /predict",
         "explain": "POST /explain",
         "model_info": "/model-info",
+        "recent_requests": "/recent-requests",
         "model": METADATA["model"],
         "trained_at": METADATA["trained_at"],
         "threshold": THRESHOLD,
@@ -332,12 +341,25 @@ def health() -> dict:
 
 @app.post("/predict", summary="Failure probability for a submitted job")
 def predict(job: Annotated[JobRequest, Body(openapi_examples=EXAMPLES)]) -> Prediction:
-    return predict_job(job)
+    prediction = predict_job(job)
+    log_request("predict", job, prediction)
+    return prediction
 
 
 @app.post("/explain", summary="Failure probability and what drives it, feature by feature")
 def explain(job: Annotated[JobRequest, Body(openapi_examples=EXAMPLES)]) -> Explanation:
-    return explain_job(job)
+    explanation = explain_job(job)
+    log_request("explain", job, explanation.prediction)
+    return explanation
+
+
+@app.get("/recent-requests", summary="The newest predictions of this service, if it keeps a request log")
+def recent_requests(limit: int = 20) -> dict:
+    """Outcome and coarse facts of the latest requests; no user or group ids are stored.
+
+    The log is optional (see request_log.py): without it the answer is {"enabled": false}.
+    """
+    return request_log.recent(limit)
 
 
 @app.get("/model-info", summary="Validation and test metrics stored with the model")

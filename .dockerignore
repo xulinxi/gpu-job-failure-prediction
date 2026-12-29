@@ -5,6 +5,7 @@
 !.python-version
 !features.py
 !explain.py
+!request_log.py
 !predict.py
 !web/index.html
 !model/model.bin
