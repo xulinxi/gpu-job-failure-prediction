@@ -211,10 +211,13 @@ than half of flagging nothing or flagging everything.
 ├── download_data.py        downloads and verifies the trace
 ├── train.py                trains the final model and saves it
 ├── predict.py              FastAPI web service
+├── explain.py              splits one prediction into a contribution per feature
+├── web/index.html          page for people: check a job, see what drives the risk, dashboard
 ├── model/
 │   ├── model.bin           trained pipeline + threshold + history snapshot (written by train.py)
 │   └── metrics.json        cross-validation and test metrics of the saved model
-├── tests/                  unit tests (features, point-in-time logic, API, threshold, download)
+├── tests/                  unit tests (features, point-in-time logic, API, explanation and
+│                           page, threshold, download)
 ├── .github/workflows/      CI workflow: tests, Docker build and smoke test, configured for
 │                           pushes to main and for pull requests
 ├── Dockerfile
@@ -307,6 +310,9 @@ uv run uvicorn predict:app --host 0.0.0.0 --port 9696
 
 Interactive documentation with ready-made examples: <http://localhost:9696/docs>
 
+A page for people, with a form, the explanation of each answer and a model dashboard:
+<http://localhost:9696/ui> (described [below](#a-page-for-people-and-an-explanation-of-each-answer)).
+
 In a second terminal:
 
 ```bash
@@ -391,6 +397,38 @@ that names the field; the answer lists at most 20 problems.
 
 Other endpoints: `GET /health` (liveness) and `GET /` (model information).
 
+### A page for people and an explanation of each answer
+
+The API is made for programs. Three additions make the same model usable by a person; they add
+no dependency and do not change `/predict`.
+
+* **`GET /ui`** is a single self-contained page ([`web/index.html`](web/index.html), no external
+  scripts or fonts). *Check a job*: pick one of the three examples or fill in a job, and the page
+  shows the probability, the risk level, the threshold and what drives the estimate. *Model
+  dashboard*: the validation AUC per week, the held-out test weeks and the cost of the chosen
+  threshold against flagging everything or nothing.
+* **`POST /explain`** takes the same request as `/predict` and returns the same prediction plus
+  one contribution per model feature (27), in log-odds, largest first.
+* **`GET /model-info`** returns the cross-validation and test metrics that `train.py` stored
+  with the model; the dashboard reads them from there.
+
+```bash
+curl -X POST http://localhost:9696/explain -H "Content-Type: application/json" \
+  -d '{"user": "a-new-user", "tasks": [{"role": "worker", "instances": 1, "cpu_cores": 6, "memory_gb": 29.3, "gpus": 0.5}]}'
+```
+
+How to read the explanation ([`explain.py`](explain.py)): the model is a logistic regression,
+so its log-odds are a plain sum, `base + one contribution per feature`, and the split is exact
+(a test checks that it reproduces scikit-learn's own number). For a numeric feature the
+contribution is the coefficient times the standardised value, which is 0 for a job that is
+average on the training weeks; this is what SHAP's linear explainer gives when the features are
+treated as independent, so the `shap` package is not needed. For the three categorical features
+the reference point is "no category" rather than "average job", so those numbers are a split of
+the sum, not SHAP values. Two cautions: counters that move together (jobs submitted and jobs
+with a known outcome) often get large opposite contributions that cancel, which is why the page
+shows the sums for the request, the user's history and the group's history first; and a
+contribution says what the model leans on, not what causes a failure.
+
 ## 8. Docker
 
 If the service from section 7 is still running, stop it first (Ctrl+C): both use port 9696.
@@ -410,7 +448,7 @@ The smoke test fails unless every call returns HTTP 200, every prediction contai
 and the failing and the healthy example are flagged / not flagged.
 
 The image is based on `python:3.12-slim-bookworm`, installs the locked runtime dependencies with
-uv, copies `features.py`, `predict.py` and `model/model.bin`, and runs as a non-root user. The
+uv, copies `features.py`, `explain.py`, `predict.py`, `web/index.html` and `model/model.bin`, and runs as a non-root user. The
 same Dockerfile is used for the cloud deployment.
 
 ## 9. Cloud deployment on AWS Lambda
@@ -505,6 +543,7 @@ uv run pytest
 | `tests/test_features.py` | Request features and units; the job table (labels, the time an outcome becomes known, jobs without a group) and the split into weeks; **point-in-time correctness** of the history features: a job never sees its own outcome or the future (also when jobs share a second, or when a record ends before it starts), a failure only becomes visible after the delay, events exactly on a window edge are outside, windows expire. The fast implementation is compared with a slow literal one on a random trace. The snapshot equals the point-in-time computation and keeps only recently active users and real groups; leaky columns are not features. |
 | `tests/test_api.py` | Health check; the three documented examples return the documented answers, and `/openapi.json` carries them; validation errors, including NaN, Infinity and broken Unicode, and the size of the 422 answer; one task per role; spelling and unseen values of the categorical inputs; the `history_source` labels; direction of the predictions; and **request features and model**: for 30 real jobs from the test weeks, sent together with their offline history values, the API must return the probability that was computed offline (difference of at most 0.000002). |
 | `tests/test_train.py` | The cost function and the choice of the threshold on a toy example with exact values; cross-validation is an expanding window: it trains on all weeks before the validation week, never on the test weeks, and keeps rows, labels and predictions together. The final fit and the hold-out evaluation in `train.py` are not unit-tested: they are checked by running `train.py` (section 6). |
+| `tests/test_explain.py` | The explanation is exact: the intercept plus the 27 contributions reproduces the log-odds scikit-learn predicts, and `/explain` returns the same prediction as `/predict`; every model feature appears once; a numeric feature at its training mean contributes 0; a value the model never saw is scored as the encoder's "infrequent" category; `/explain` rejects what `/predict` rejects; `/model-info` equals `model/metrics.json`; the page is self-contained (no external hosts), writes answers as text, and its history fields and defaults match the service. |
 | `tests/test_download.py` | Checksum verification of the archive and of the table inside it, extraction into the data folder only, and the fall-back to the mirror when the official download fails or is incomplete (the real download function runs against a fake network). Nothing is downloaded. |
 
 The tests need neither the raw data nor a retraining run: they use the committed model and example
@@ -543,7 +582,7 @@ week), experiment tracking, and recalibration of the probabilities on recent dat
 | Model training | `notebook.ipynb`, sections 4 to 7: baselines, logistic regression, decision tree, random forest and XGBoost, each tuned; model-based feature importance; ablations |
 | Exporting notebook to script | [`train.py`](train.py) |
 | Reproducibility | [Section 6](#6-reproduce-data-notebook-training): one command downloads the data, one trains the model |
-| Model deployment | [`predict.py`](predict.py) (FastAPI), [section 7](#7-run-the-prediction-service) |
+| Model deployment | [`predict.py`](predict.py) (FastAPI), [section 7](#7-run-the-prediction-service); also a page for people (`/ui`) and an explanation of each answer (`/explain`) |
 | Dependency and environment management | `pyproject.toml`, `uv.lock`, [section 5](#5-setup-dependencies-and-virtual-environment) |
 | Containerization | [`Dockerfile`](Dockerfile), [section 8](#8-docker) |
 | Cloud deployment | [`deploy/`](deploy), [section 9](#9-cloud-deployment-on-aws-lambda): deployed on AWS Lambda; live URL, test-call image, and deployment, smoke-test and teardown scripts |

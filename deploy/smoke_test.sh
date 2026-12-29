@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Call a running instance of the service and check the answers: every call must return
-# HTTP 200, every prediction must contain a probability, and the two examples with a clear
-# history must be flagged / not flagged.
+# HTTP 200, every prediction must contain a probability, the two examples with a clear
+# history must be flagged / not flagged, the explanation must list the features and the page
+# for people must be served.
 # Usage: ./deploy/smoke_test.sh [base-url]        (default: http://localhost:9696)
 set -euo pipefail
 URL="${1:-http://localhost:9696}"
@@ -62,6 +63,23 @@ predict "job group that has been succeeding" \
                 "group_known_7d": 150, "group_fail_rate_7d": 0.01, "group_last_failed": 0,
                 "group_hours_since_known": 0.5}}' \
   false
+
+echo
+echo "POST $URL/explain   (new user: the same probability, split by feature)"
+explained="$(curl --silent --show-error --fail --max-time 30 -X POST "$URL/explain" -H "Content-Type: application/json" \
+  -d '{"user": "a-new-user", "tasks": [{"role": "worker", "instances": 1, "cpu_cores": 6, "memory_gb": 29.3, "gpus": 0.5}]}')"
+case "$explained" in
+  *'"contributions"'*'"feature"'*) echo "ok: $(printf '%s' "$explained" | grep -o '"feature"' | wc -l | tr -d ' ') features explained" ;;
+  *) echo "unexpected answer: no contributions" >&2; exit 1 ;;
+esac
+
+echo
+echo "GET $URL/ui   (page for people)"
+page="$(curl --silent --show-error --fail --max-time 30 "$URL/ui")"
+case "$page" in
+  *'<title>ComputeGuard Predict</title>'*) echo "ok: the page is served" ;;
+  *) echo "unexpected answer: not the page" >&2; exit 1 ;;
+esac
 
 echo
 echo "smoke test passed"

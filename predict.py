@@ -24,15 +24,21 @@ import json
 import os
 import pickle
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Literal
 
 from fastapi import Body, FastAPI, HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import HTMLResponse
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+import explain as E
 import features as F
 
+if TYPE_CHECKING:
+    import pandas as pd
+
 MODEL_PATH = Path(os.getenv("MODEL_PATH", Path(__file__).parent / "model" / "model.bin"))
+UI_PAGE = (Path(__file__).parent / "web" / "index.html").read_text(encoding="utf-8")
 HIGH_RISK = 0.5  # probabilities from here on are reported as "high" risk
 
 with open(MODEL_PATH, "rb") as f_in:
@@ -148,6 +154,24 @@ class Prediction(BaseModel):
                     "training; they are scored the way the training pipeline scores unseen values")
 
 
+class Contribution(BaseModel):
+    feature: str = Field(description="Name of the model feature")
+    label: str = Field(description="What the feature means")
+    value: float | str = Field(description="The value this job has for the feature")
+    contribution: float = Field(
+        description="How far the feature moves the log-odds of failure: above 0 raises the risk, below 0 lowers it")
+
+
+class Explanation(BaseModel):
+    prediction: Prediction = Field(description="The same answer POST /predict gives for this job")
+    base_log_odds: float = Field(
+        description="The model's intercept: log-odds for a job with average numeric features, before any category is added")
+    log_odds: float = Field(description="base_log_odds plus all contributions; the probability is 1 / (1 + exp(-log_odds))")
+    contributions: list[Contribution] = Field(
+        description="One entry per model feature (27), largest effect first. Exact for this linear model; "
+                    "it describes what the model leans on, not what causes failures")
+
+
 EXAMPLES = {
     "new_user": {
         "summary": "Unknown user and group (cold start)",
@@ -249,7 +273,8 @@ def lookup_history(job: JobRequest) -> tuple[dict[str, float], dict[str, str]]:
     return history, source
 
 
-def predict_job(job: JobRequest) -> Prediction:
+def score_job(job: JobRequest) -> tuple[Prediction, pd.DataFrame]:
+    """The prediction for a job and the one-row feature frame it was computed from."""
     history, source = lookup_history(job)
     tasks = [  # the trace's units: plan_cpu and plan_gpu are percentages of one core / one GPU
         {"task_name": known_spelling("role", t.role) or t.role, "inst_num": t.instances,
@@ -266,8 +291,21 @@ def predict_job(job: JobRequest) -> Prediction:
     unknown = [name for name in F.CATEGORICAL_FEATURES if X.loc[0, name] not in FITTED_CATEGORIES[name]]
     probability = float(PIPELINE.predict_proba(X)[0, 1])
     risk = "high" if probability >= max(HIGH_RISK, THRESHOLD) else "elevated" if probability >= THRESHOLD else "low"
-    return Prediction(failure_probability=round(probability, 6), flagged=probability >= THRESHOLD,
-                      risk_level=risk, threshold=THRESHOLD, history_source=source, unknown_inputs=unknown)
+    prediction = Prediction(failure_probability=round(probability, 6), flagged=probability >= THRESHOLD,
+                            risk_level=risk, threshold=THRESHOLD, history_source=source, unknown_inputs=unknown)
+    return prediction, X
+
+
+def predict_job(job: JobRequest) -> Prediction:
+    return score_job(job)[0]
+
+
+def explain_job(job: JobRequest) -> Explanation:
+    prediction, X = score_job(job)
+    base, parts = E.contributions(PIPELINE, X)
+    log_odds = base + sum(part["contribution"] for part in parts)
+    return Explanation(prediction=prediction, base_log_odds=round(base, 6), log_odds=round(log_odds, 6),
+                       contributions=[Contribution(**part) for part in parts])
 
 
 @app.get("/", summary="Service information")
@@ -275,7 +313,10 @@ def root() -> dict:
     return {
         "service": "ComputeGuard Predict: GPU job failure prediction",
         "docs": "/docs",
+        "ui": "/ui",
         "predict": "POST /predict",
+        "explain": "POST /explain",
+        "model_info": "/model-info",
         "model": METADATA["model"],
         "trained_at": METADATA["trained_at"],
         "threshold": THRESHOLD,
@@ -292,3 +333,34 @@ def health() -> dict:
 @app.post("/predict", summary="Failure probability for a submitted job")
 def predict(job: Annotated[JobRequest, Body(openapi_examples=EXAMPLES)]) -> Prediction:
     return predict_job(job)
+
+
+@app.post("/explain", summary="Failure probability and what drives it, feature by feature")
+def explain(job: Annotated[JobRequest, Body(openapi_examples=EXAMPLES)]) -> Explanation:
+    return explain_job(job)
+
+
+@app.get("/model-info", summary="Validation and test metrics stored with the model")
+def model_info() -> dict:
+    """What train.py measured for the model that is being served (read from model/model.bin)."""
+    return {
+        "model": METADATA["model"],
+        "params": METADATA["params"],
+        "trained_at": METADATA["trained_at"],
+        "train_weeks": METADATA["train_weeks"],
+        "test_weeks": METADATA["test_weeks"],
+        "train_jobs": METADATA["train_jobs"],
+        "features": len(METADATA["features"]),
+        "threshold": THRESHOLD,
+        "fn_cost": METADATA["fn_cost"],
+        "fail_lag_hours": METADATA["fail_lag_hours"],
+        "cross_validation": METADATA["cross_validation"],
+        "test": METADATA["test"],
+        "snapshot": METADATA["snapshot"],
+    }
+
+
+@app.get("/ui", response_class=HTMLResponse, include_in_schema=False)
+def ui() -> str:
+    """A page for people: fill in a job, see its risk and what drives it, and a model dashboard."""
+    return UI_PAGE

@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ComputeGuard Predict</title>
+<style>
+  :root {
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666;
+    --line: #e7e7e7; --axis: #c2c2c2; --up: #ec4647; --down: #257de0; --neutral: #efefef;
+    --good: #006c10; --warn: #8a5a00; --bad: #b3261e; --focus: #257de0;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c;
+      --line: #303030; --axis: #474747; --up: #eb6263; --down: #338ced; --neutral: #383838;
+      --good: #53c556; --warn: #fbb315; --bad: #eb6263; --focus: #338ced;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 20px 24px 0; max-width: 1120px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  h2 { font-size: 16px; margin: 0 0 12px; }
+  h3 { font-size: 14px; margin: 16px 0 8px; }
+  p { margin: 0 0 10px; }
+  .sub { color: var(--ink2); }
+  main { max-width: 1120px; margin: 0 auto; padding: 16px 24px 48px; }
+  nav { display: flex; gap: 8px; margin-top: 14px; border-bottom: 1px solid var(--line); }
+  nav button { border: 0; background: none; color: var(--ink2); padding: 8px 12px; font: inherit;
+               cursor: pointer; border-bottom: 2px solid transparent; }
+  nav button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--focus); font-weight: 600; }
+  .grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); }
+  @media (max-width: 860px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  label { display: block; font-size: 12px; color: var(--ink2); margin-bottom: 3px; }
+  input, select { width: 100%; padding: 6px 8px; font: inherit; color: var(--ink); background: var(--surface);
+                  border: 1px solid var(--axis); border-radius: 6px; }
+  input:focus, select:focus, button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .row { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; }
+  .task input { padding: 6px 5px; }
+  .task { display: grid; gap: 6px; grid-template-columns: 1.5fr 1fr 1fr 1.3fr 1fr auto; align-items: end; margin-bottom: 6px; }
+  .hist { display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  button.act { border: 1px solid var(--axis); background: var(--surface); color: var(--ink); padding: 6px 12px;
+               border-radius: 6px; font: inherit; cursor: pointer; }
+  button.primary { background: var(--focus); border-color: var(--focus); color: #ffffff; font-weight: 600; }
+  button.small { padding: 4px 8px; font-size: 13px; }
+  .examples { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  .hero { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .big { font-size: 44px; font-weight: 700; line-height: 1; }
+  .pill { padding: 2px 10px; border-radius: 999px; border: 1px solid currentColor; font-size: 13px; font-weight: 600; }
+  .low { color: var(--good); } .elevated { color: var(--warn); } .high { color: var(--bad); }
+  .meter { position: relative; height: 10px; background: var(--neutral); border-radius: 5px; margin: 14px 0 22px; }
+  .meter .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; background: var(--ink2); }
+  .meter .mark { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--ink); }
+  .meter .marklabel { position: absolute; top: 14px; font-size: 11px; color: var(--ink2); transform: translateX(-50%); white-space: nowrap; }
+  .bars { display: grid; grid-template-columns: minmax(0, 11fr) minmax(0, 9fr) 56px; gap: 4px 8px; align-items: center; }
+  .bars .name { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars .name small { color: var(--ink2); }
+  .bars .num { font-size: 12px; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink2); }
+  .track { position: relative; height: 12px; }
+  .track::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--axis); }
+  .track .bar { position: absolute; top: 0; bottom: 0; }
+  .track .bar.up { left: 50%; background: var(--up); border-radius: 0 4px 4px 0; }
+  .track .bar.down { right: 50%; background: var(--down); border-radius: 4px 0 0 4px; }
+  .hbars { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 12fr) 64px; gap: 6px 8px; align-items: center; }
+  .hbars .t { height: 12px; background: var(--down); border-radius: 0 4px 4px 0; min-width: 2px; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); margin: 6px 0 10px; flex-wrap: wrap; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: right; padding: 5px 8px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--ink2); font-weight: 600; }
+  .tiles { display: grid; gap: 12px; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 16px; }
+  @media (max-width: 860px) { .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  .tile .v { font-size: 26px; font-weight: 700; }
+  .tile .k { font-size: 12px; color: var(--ink2); }
+  .note { font-size: 12px; color: var(--ink2); margin-top: 10px; }
+  .err { color: var(--bad); white-space: pre-wrap; font-size: 13px; }
+  details { margin-top: 10px; } summary { cursor: pointer; color: var(--ink2); font-size: 13px; }
+  [hidden] { display: none !important; }
+  a { color: var(--focus); }
+</style>
+</head>
+<body>
+<header>
+  <h1>ComputeGuard Predict</h1>
+  <p class="sub">Will this GPU job fail? Estimated at submission time by a model trained on the Alibaba PAI GPU cluster trace 2020.
+     This page calls the same API as any other client: <a href="/docs">API docs</a>.</p>
+  <nav role="tablist">
+    <button role="tab" id="tab-predict" aria-selected="true" aria-controls="panel-predict">Check a job</button>
+    <button role="tab" id="tab-dash" aria-selected="false" aria-controls="panel-dash">Model dashboard</button>
+  </nav>
+</header>
+<main>
+  <section id="panel-predict" role="tabpanel" aria-labelledby="tab-predict">
+    <div class="grid">
+      <div class="card">
+        <h2>The job</h2>
+        <div class="examples" id="examples"></div>
+        <div class="row">
+          <div><label for="user">User id (optional)</label><input id="user" autocomplete="off"></div>
+          <div><label for="group">Job group id (optional)</label><input id="group" autocomplete="off"></div>
+        </div>
+        <h3>Tasks <span class="sub">(one per role; resources are per instance)</span></h3>
+        <div id="tasks"></div>
+        <button class="act small" id="add-task" type="button">Add a task</button>
+        <div class="row" style="margin-top:12px">
+          <div><label for="gpu_type_spec">GPU model asked for</label><select id="gpu_type_spec"></select></div>
+          <div><label for="workload">Workload tag</label><select id="workload"></select></div>
+        </div>
+        <h3>Recent history of the user and the job group</h3>
+        <label style="font-size:14px;color:inherit"><input type="checkbox" id="own-history" style="width:auto;margin-right:6px">Send my own history counters
+          <span class="sub">(otherwise the service uses its snapshot, or defaults for an unknown user or group)</span></label>
+        <div class="hist" id="history" hidden></div>
+        <p style="margin-top:14px"><button class="act primary" id="go" type="button">Estimate the risk</button></p>
+        <div class="err" id="error" role="alert"></div>
+      </div>
+      <div class="card" id="result-card">
+        <h2>The answer</h2>
+        <p class="sub" id="placeholder">Pick an example or fill in a job, then press "Estimate the risk".</p>
+        <div id="result" hidden>
+          <div class="hero">
+            <span class="big" id="prob"></span>
+            <span class="pill" id="risk"></span>
+            <span class="sub" id="flag"></span>
+          </div>
+          <div class="meter" aria-hidden="true">
+            <div class="fill" id="meter-fill"></div>
+            <div class="mark" id="meter-mark"></div>
+            <div class="marklabel" id="meter-label"></div>
+          </div>
+          <p class="sub" id="sources"></p>
+          <h3>What drives this estimate</h3>
+          <div class="legend">
+            <span><span class="sw" style="background:var(--up)"></span>raises the risk</span>
+            <span><span class="sw" style="background:var(--down)"></span>lowers the risk</span>
+            <span>bar length = change in log-odds, compared with an average job</span>
+          </div>
+          <div class="bars" id="families"></div>
+          <details>
+            <summary>All 27 features</summary>
+            <div class="bars" id="features" style="margin-top:10px"></div>
+            <p class="note">Counters that move together (for example jobs submitted and jobs with a known outcome) often get
+              large opposite values that cancel; the three sums above are the steadier reading.</p>
+          </details>
+          <p class="note">This is an exact split of the model's own sum (a linear model), not a statement about causes:
+            the trace does not record why a job failed.</p>
+          <details>
+            <summary>Request and response as JSON</summary>
+            <pre id="raw" style="overflow:auto;font-size:12px"></pre>
+          </details>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="panel-dash" role="tabpanel" aria-labelledby="tab-dash" hidden>
+    <div class="tiles" id="tiles"></div>
+    <div class="grid">
+      <div class="card">
+        <h2>Validation: ROC AUC per validation week</h2>
+        <p class="sub">Each bar is a model trained on all earlier weeks and scored on the next week it has never seen.</p>
+        <div class="hbars" id="cv"></div>
+        <p class="note" id="cv-note"></p>
+      </div>
+      <div class="card">
+        <h2>Cost per 1,000 jobs on a normal week</h2>
+        <p class="sub" id="cost-sub"></p>
+        <div class="hbars" id="cost"></div>
+        <p class="note">Cost counts one unit for every flagged job that would have succeeded (false alarm) and
+          several units for every failure that was not flagged (missed failure). Lower is better.</p>
+      </div>
+    </div>
+    <div class="card" style="margin-top:16px">
+      <h2>Held-out test weeks</h2>
+      <p class="sub">Weeks the model never saw during training or tuning. The first row includes a burst of failures by one user
+        that is easy to spot; the normal week and the row without the largest user are the fairer reading.</p>
+      <div style="overflow:auto"><table id="test"></table></div>
+    </div>
+    <p class="note" id="trained"></p>
+  </section>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+const HISTORY = [
+  ["user_sub_1h", "User: submitted, last hour"], ["user_sub_1d", "User: submitted, last day"],
+  ["user_sub_7d", "User: submitted, last 7 days"], ["user_known_1d", "User: known outcomes, last day"],
+  ["user_fail_rate_1d", "User: failure rate, last day (0 to 1)"], ["user_known_7d", "User: known outcomes, last 7 days"],
+  ["user_fail_rate_7d", "User: failure rate, last 7 days (0 to 1)"], ["user_last_failed", "User: last known job failed (0 or 1)"],
+  ["user_hours_since_known", "User: hours since last known outcome"], ["group_sub_7d", "Group: submitted, last 7 days"],
+  ["group_known_7d", "Group: known outcomes, last 7 days"], ["group_fail_rate_7d", "Group: failure rate, last 7 days (0 to 1)"],
+  ["group_last_failed", "Group: last known job failed (0 or 1)"], ["group_hours_since_known", "Group: hours since last known outcome"],
+];
+// The service's own defaults for a user or group it knows nothing about (features.default_history).
+const NEUTRAL = { user_sub_1h: 0, user_sub_1d: 0, user_sub_7d: 0, user_known_1d: 0, user_fail_rate_1d: 0.2, user_known_7d: 0,
+  user_fail_rate_7d: 0.2, user_last_failed: 0.2, user_hours_since_known: 168, group_sub_7d: 0, group_known_7d: 0,
+  group_fail_rate_7d: 0.2, group_last_failed: 0.2, group_hours_since_known: 168 };
+
+function taskRow(task) {
+  const row = el("div", "task");
+  const fields = [["role", "Role", "text", task.role ?? "worker"], ["instances", "Instances", "number", task.instances ?? 1],
+    ["cpu_cores", "CPU", "number", task.cpu_cores ?? 6], ["memory_gb", "Mem GB", "number", task.memory_gb ?? 29.3],
+    ["gpus", "GPUs", "number", task.gpus ?? 0]];
+  for (const [key, label, type, value] of fields) {
+    const box = el("div"); const input = el("input"); input.type = type; input.value = value; input.dataset.key = key;
+    if (type === "number") { input.min = "0"; input.step = "any"; }
+    input.setAttribute("aria-label", label); box.append(el("label", "", label), input); row.append(box);
+  }
+  const remove = el("button", "act small", "Remove"); remove.type = "button";
+  remove.addEventListener("click", () => { if ($("tasks").children.length > 1) row.remove(); });
+  row.append(remove);
+  return row;
+}
+function setTasks(tasks) { $("tasks").replaceChildren(...tasks.map(taskRow)); }
+function fillSelect(id, values, chosen) {
+  const select = $(id); select.replaceChildren(el("option", "", "not specified"));
+  select.firstChild.value = "";
+  for (const v of values) { const o = el("option", "", v); o.value = v; select.append(o); }
+  select.value = chosen ?? "";
+}
+function setHistory(values) {
+  $("history").replaceChildren(...HISTORY.map(([key, label]) => {
+    const box = el("div"); const input = el("input"); input.type = "number"; input.min = "0"; input.step = "any";
+    input.id = "h_" + key; input.value = values[key] ?? NEUTRAL[key];
+    const lab = el("label", "", label); lab.htmlFor = input.id; box.append(lab, input); return box;
+  }));
+}
+function loadExample(value) {
+  $("user").value = value.user ?? ""; $("group").value = value.group ?? "";
+  setTasks(value.tasks); $("gpu_type_spec").value = value.gpu_type_spec ?? ""; $("workload").value = value.workload ?? "";
+  $("own-history").checked = Boolean(value.history); $("history").hidden = !value.history;
+  setHistory(value.history ?? {});
+}
+function readJob() {
+  const job = { tasks: [...$("tasks").children].map((row) => {
+    const task = {};
+    for (const input of row.querySelectorAll("input")) task[input.dataset.key] = input.type === "number" ? Number(input.value) : input.value.trim();
+    return task; }) };
+  for (const key of ["user", "group", "gpu_type_spec", "workload"]) if ($(key).value.trim()) job[key] = $(key).value.trim();
+  if ($("own-history").checked) { job.history = {}; for (const [key] of HISTORY) job.history[key] = Number($("h_" + key).value); }
+  return job;
+}
+function bars(target, items, scale) {
+  target.replaceChildren();
+  for (const item of items) {
+    const name = el("div", "name", item.label); name.title = item.title ?? item.label;
+    if (item.value !== undefined) name.append(" ", el("small", "", "= " + item.value));
+    const track = el("div", "track"); const bar = el("div", "bar " + (item.c >= 0 ? "up" : "down"));
+    bar.style.width = (Math.min(Math.abs(item.c) / scale, 1) * 50) + "%"; track.append(bar);
+    track.title = item.label + ": " + (item.c >= 0 ? "+" : "") + item.c.toFixed(2) + " log-odds";
+    target.append(name, track, el("div", "num", (item.c >= 0 ? "+" : "") + item.c.toFixed(2)));
+  }
+}
+function show(job, answer) {
+  const p = answer.prediction;
+  $("placeholder").hidden = true; $("result").hidden = false;
+  $("prob").textContent = (p.failure_probability * 100).toFixed(1) + "%";
+  $("risk").textContent = p.risk_level + " risk"; $("risk").className = "pill " + p.risk_level;
+  $("flag").textContent = p.flagged ? "Flagged: at or above the decision threshold" : "Not flagged: below the decision threshold";
+  $("meter-fill").style.width = (p.failure_probability * 100) + "%";
+  $("meter-mark").style.left = (p.threshold * 100) + "%"; $("meter-label").style.left = (p.threshold * 100) + "%";
+  $("meter-label").textContent = "threshold " + p.threshold;
+  let sources = "History used. User: " + p.history_source.user + ". Job group: " + p.history_source.group + ".";
+  if (p.unknown_inputs.length) sources += " Values the model has never seen: " + p.unknown_inputs.join(", ") + ".";
+  $("sources").textContent = sources;
+  const family = (f) => f.startsWith("user_") ? "History of the user" : f.startsWith("group_") ? "History of the job group" : "What the job asks for";
+  const sums = new Map([["What the job asks for", 0], ["History of the user", 0], ["History of the job group", 0]]);
+  for (const c of answer.contributions) sums.set(family(c.feature), sums.get(family(c.feature)) + c.contribution);
+  const fam = [...sums].map(([label, c]) => ({ label, c }));
+  const feats = answer.contributions.map((c) => ({ label: c.label, value: c.value, c: c.contribution, title: c.feature }));
+  const scale = Math.max(1, ...fam.map((x) => Math.abs(x.c)), ...feats.map((x) => Math.abs(x.c)));
+  bars($("families"), fam, scale); bars($("features"), feats, scale);
+  $("raw").textContent = "POST /explain\n" + JSON.stringify(job, null, 2) + "\n\n" + JSON.stringify(answer, null, 2);
+}
+async function estimate() {
+  $("error").textContent = ""; const job = readJob();
+  try {
+    const response = await fetch("/explain", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(job) });
+    const body = await response.json();
+    if (!response.ok) {
+      const detail = Array.isArray(body.detail) ? body.detail.map((d) => d.loc.slice(1).join(".") + ": " + d.msg).join("\n") : String(body.detail);
+      $("error").textContent = "The service rejected this job (" + response.status + "):\n" + detail; return;
+    }
+    show(job, body);
+  } catch (problem) { $("error").textContent = "Could not reach the service: " + problem; }
+}
+function hbars(target, items, max, digits) {
+  target.replaceChildren();
+  for (const item of items) {
+    const track = el("div"); const bar = el("div", "t"); bar.style.width = (item.v / max * 100) + "%";
+    bar.title = item.label + ": " + item.v.toFixed(digits); track.append(bar);
+    target.append(el("div", "name", item.label), track, el("div", "num", item.v.toFixed(digits)));
+  }
+}
+function dashboard(info) {
+  const normal = info.test.week_7_normal, pct = (x) => (x * 100).toFixed(1) + "%";
+  const tiles = [[normal.auc.toFixed(3), "ROC AUC on a normal unseen week"], [pct(normal.recall), "of failures flagged (recall), normal week"],
+    [pct(normal.flagged_share), "of jobs flagged, normal week"], [String(info.threshold), "decision threshold (a missed failure costs " + info.fn_cost + " false alarms)"]];
+  $("tiles").replaceChildren(...tiles.map(([v, k]) => { const t = el("div", "card tile"); t.append(el("div", "v", v), el("div", "k", k)); return t; }));
+  const folds = info.cross_validation.folds.map((f) => ({ label: "Week " + f.validation_week + " (" + f.jobs.toLocaleString() + " jobs)", v: f.auc }));
+  hbars($("cv"), folds, 1, 3);
+  $("cv-note").textContent = "Mean over the weeks: " + info.cross_validation.mean_auc.toFixed(3) + ". The spread between weeks is larger than the gap between the model families that were compared.";
+  $("cost-sub").textContent = "With the threshold " + info.threshold + ", against the two trivial policies.";
+  const cost = [{ label: "This model", v: normal.cost_per_1000 }, { label: "Flag every job", v: normal.cost_per_1000_flag_everything }, { label: "Flag nothing", v: normal.cost_per_1000_flag_nothing }];
+  hbars($("cost"), cost, Math.max(...cost.map((c) => c.v)), 0);
+  const names = { all_test_jobs: "Both test weeks", week_6_burst: "Week 6 (failure burst)", week_7_normal: "Week 7 (normal)",
+    without_largest_user: "Without the largest user", no_group_history: "Jobs without group history" };
+  const head = el("tr"); for (const h of ["Subset", "Jobs", "Failure rate", "ROC AUC", "Flagged", "Precision", "Recall", "Brier"]) head.append(el("th", "", h));
+  const rows = Object.entries(info.test).map(([key, m]) => { const tr = el("tr");
+    for (const cell of [names[key] ?? key, m.jobs.toLocaleString(), pct(m.failure_rate), m.auc.toFixed(3), pct(m.flagged_share), pct(m.precision), pct(m.recall), m.brier.toFixed(3)]) tr.append(el("td", "", cell));
+    return tr; });
+  $("test").replaceChildren(head, ...rows);
+  $("trained").textContent = "Model: " + info.model + ", " + info.features + " features, trained " + info.trained_at.slice(0, 10) + " on " + info.train_jobs.toLocaleString() +
+    " jobs (weeks " + info.train_weeks.join(" to ") + "). History snapshot: " + info.snapshot.users.toLocaleString() + " users, " + info.snapshot.groups.toLocaleString() + " job groups.";
+}
+function selectTab(which) {
+  for (const name of ["predict", "dash"]) { $("tab-" + name).setAttribute("aria-selected", String(name === which)); $("panel-" + name).hidden = name !== which; }
+}
+async function start() {
+  $("tab-predict").addEventListener("click", () => selectTab("predict")); $("tab-dash").addEventListener("click", () => selectTab("dash"));
+  $("add-task").addEventListener("click", () => $("tasks").append(taskRow({})));
+  $("own-history").addEventListener("change", () => { $("history").hidden = !$("own-history").checked; });
+  $("go").addEventListener("click", estimate);
+  setTasks([{}]); setHistory({});
+  try {
+    const schema = await (await fetch("/openapi.json")).json();
+    const job = schema.components.schemas.JobRequest.properties;
+    const listed = (text) => (text.split(": ")[1] ?? "").split(" (")[0].split(", ").filter(Boolean);
+    fillSelect("gpu_type_spec", listed(job.gpu_type_spec.description)); fillSelect("workload", listed(job.workload.description));
+    const examples = schema.paths["/predict"].post.requestBody.content["application/json"].examples;
+    for (const example of Object.values(examples)) {
+      const button = el("button", "act small", example.summary); button.type = "button";
+      button.addEventListener("click", () => { loadExample(example.value); estimate(); }); $("examples").append(button);
+    }
+    dashboard(await (await fetch("/model-info")).json());
+  } catch (problem) { $("error").textContent = "Could not load the service description: " + problem; }
+}
+start();
+</script>
+</body>
+</html>

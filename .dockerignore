@@ -4,5 +4,7 @@
 !uv.lock
 !.python-version
 !features.py
+!explain.py
 !predict.py
+!web/index.html
 !model/model.bin
