@@ -43,6 +43,7 @@ def test_cold_start_request():
 
 # The numbers are the ones README section 7 and /docs give for the committed model. train.py rewrites the model and
 # the fixtures but not these numbers, hence the tolerance: a retrain on other hardware may move the last digits.
+@pytest.mark.documented
 @pytest.mark.parametrize("name, probability, flagged, risk, source", [
     ("new_user", 0.324317, True, "elevated", UNKNOWN),
     ("failing_group", 0.984116, True, "high", {"user": "request", "group": "request"}),

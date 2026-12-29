@@ -33,4 +33,7 @@ tracking = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "documented: pins numbers that the README documents for the committed model (skipped by an automatic release)",
+]
 pythonpath = ["."]

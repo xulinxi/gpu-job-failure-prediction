@@ -98,6 +98,7 @@ def test_weekly_report_flags_the_week_that_differs():
     assert "| 3 | unseen |" in text and "`gpu_req`" in text
 
 
+@pytest.mark.documented
 def test_the_committed_drift_report_belongs_to_the_committed_model():
     report = json.loads((ROOT / "monitoring" / "drift_report.json").read_text())
     assert report["threshold"] == METRICS["threshold"]
@@ -216,3 +217,29 @@ def test_release_gate_command_line_exit_code_and_report(tmp_path, monkeypatch):
     assert G.main() == 1
     report = (tmp_path / "r.md").read_text()
     assert "RELEASE BLOCKED" in report and "**FAIL**" in report
+
+
+# ---- same model or a new one: what the automatic deployment acts on ----
+
+def test_decision_same_model_despite_numerical_noise():
+    assert G.decision(METRICS, METRICS) == "same"
+    noisy = changed(("test", "week_7_normal", "auc"), 1e-5)       # other hardware moves the last digits
+    noisy["trained_at"] = "another day"
+    assert G.decision(noisy, METRICS) == "same"
+
+
+def test_decision_release_for_a_new_model_that_is_not_worse():
+    assert G.decision(changed(("test", "week_7_normal", "auc"), 0.02), METRICS) == "release"
+    assert G.decision(changed(("test", "week_7_normal", "auc"), -0.005), METRICS) == "release"   # inside the tolerance
+    more_data = json.loads(json.dumps(METRICS))
+    more_data["train_jobs"] += 1000
+    assert G.decision(more_data, METRICS) == "release"
+
+
+def test_decision_blocked_for_a_worse_model_and_written_by_the_command_line(tmp_path, monkeypatch):
+    worse = changed(("test", "week_7_normal", "auc"), -0.05)
+    assert G.decision(worse, METRICS) == "blocked"
+    path, out = tmp_path / "metrics.json", tmp_path / "decision.txt"
+    path.write_text(json.dumps(worse))
+    monkeypatch.setattr("sys.argv", ["release_gate.py", "--candidate", str(path), "--decision-file", str(out)])
+    assert G.main() == 1 and out.read_text() == "blocked\n"

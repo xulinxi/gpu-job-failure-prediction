@@ -9,13 +9,15 @@
 # owner by email (Settings > Notifications > Actions). That email is the alert: the workflow
 # needs no secret, no cloud account and no address in the repository.
 #
-#   4. deploy: when the candidate passed everything above AND is a different model from the
-#      committed one, it is released automatically: release gate and tests once more
+#   4. deploy: when the candidate passed everything above AND is a new model (not the committed
+#      one again up to numerical noise, see same_model in release_gate.py), it is released
+#      automatically: release gate and tests once more
 #      (deploy/release.sh), then deploy/update.sh builds the image, updates the Lambda function,
 #      checks the live answers and goes back to the previous image if they are wrong.
 #
 # The trace is a fixed recording, so a scheduled run trains the same model again and step 4 is
-# skipped ("nothing new to release"). The input force_deploy runs it anyway, to show the path.
+# skipped ("nothing new to release"). The input force_deploy runs it anyway with the committed
+# model, to show the path.
 #
 # No key is stored: the deploy job gets a short-lived AWS token through OpenID Connect for a
 # role that may only push this image and update this function, and only from the main branch
@@ -46,7 +48,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
-      changed: ${{ steps.compare.outputs.changed }}
+      decision: ${{ steps.compare.outputs.decision }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - name: Install uv
@@ -68,19 +70,14 @@ jobs:
         run: |
           set -o pipefail
           uv run --frozen python monitoring/release_gate.py --candidate candidate/metrics.json \
-            --report candidate/gate_report.md | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Is the candidate a different model?
+            --report candidate/gate_report.md --decision-file candidate/decision.txt \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Is the candidate a new model?
         id: compare
+        if: always()
         run: |
-          changed="$(uv run --frozen python - <<'PY'
-          import json
-          skip = {"trained_at", "versions"}          # differ in every run without the model differing
-          load = lambda path: {k: v for k, v in json.load(open(path)).items() if k not in skip}
-          print("true" if load("candidate/metrics.json") != load("model/metrics.json") else "false")
-          PY
-          )"
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-          echo "Candidate differs from the committed model: $changed" | tee -a "$GITHUB_STEP_SUMMARY"
+          decision="$(cat candidate/decision.txt 2>/dev/null || echo blocked)"
+          echo "decision=$decision" >> "$GITHUB_OUTPUT"
       - name: Drift check (deployed model, newest week)
         if: always()
         env:
@@ -111,7 +108,7 @@ jobs:
     needs: retrain            # only after the release gate and the drift check passed
     if: >-
       github.repository == 'xulinxi/gpu-job-failure-prediction' && github.ref == 'refs/heads/main' &&
-      (needs.retrain.outputs.changed == 'true' || inputs.force_deploy)
+      (needs.retrain.outputs.decision == 'release' || inputs.force_deploy)
     runs-on: ubuntu-24.04-arm   # the function is arm64: build the image natively
     timeout-minutes: 20
     concurrency: deploy-computeguard-predict
@@ -132,6 +129,9 @@ jobs:
           name: candidate-${{ github.run_id }}
           path: candidate
       - name: Release gate and tests once more, then make the candidate the model
+        if: needs.retrain.outputs.decision == 'release'
+        env:
+          RELEASE_MODE: automatic
         run: ./deploy/release.sh candidate
       - name: Short-lived AWS credentials (OpenID Connect, no stored key)
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739  # v6.3.3

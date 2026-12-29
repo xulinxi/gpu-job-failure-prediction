@@ -73,6 +73,35 @@ def released(results: list[dict]) -> bool:
     return all(result["passed"] for result in results)
 
 
+# Training the same data on other hardware moves the last digits (the committed model was
+# trained on macOS/arm64, the workflow trains on Linux/x86-64): differences below these sizes
+# are the same model, not a new one.
+NOISE = {"higher": 0.001, "lower": 0.001, "cost": 1.0, "threshold": 0.005}
+
+
+def same_model(candidate: dict, baseline: dict) -> bool:
+    """True if the candidate is the committed model again, up to numerical noise."""
+    if any(candidate.get(key) != baseline.get(key) for key in MUST_MATCH + ["train_weeks", "train_jobs", "params"]):
+        return False
+    try:
+        if abs(float(candidate["threshold"]) - float(baseline["threshold"])) > NOISE["threshold"]:
+            return False
+        for name, path, better, _ in CHECKS:
+            noise = NOISE["cost"] if path[-1] == "cost_per_1000" else NOISE[better]
+            if not abs(lookup(candidate, path) - lookup(baseline, path)) <= noise:
+                return False
+    except (KeyError, TypeError, ValueError):
+        return False
+    return True
+
+
+def decision(candidate: dict, baseline: dict) -> str:
+    """blocked: worse than the deployed model; same: nothing new; release: a new model that may go live."""
+    if not released(compare(candidate, baseline)):
+        return "blocked"
+    return "same" if same_model(candidate, baseline) else "release"
+
+
 def fmt(value) -> str:
     if value is None:
         return "missing"
@@ -106,13 +135,20 @@ def main() -> int:
     parser.add_argument("--baseline", default=str(ROOT / "model" / "metrics.json"),
                         help="metrics.json of the deployed model (default: model/metrics.json)")
     parser.add_argument("--report", help="also write the comparison to this Markdown file")
+    parser.add_argument("--decision-file", help="also write the decision (blocked, same or release) to this file")
     args = parser.parse_args()
 
     candidate = json.loads(Path(args.candidate).read_text())
     baseline = json.loads(Path(args.baseline).read_text())
     results = compare(candidate, baseline)
     text = to_markdown(results, candidate, baseline)
+    verdict = decision(candidate, baseline)
+    text += {"blocked": "\nDecision: **blocked**, the deployed model stays.\n",
+             "same": "\nDecision: **same model** (differences are numerical noise), nothing new to release.\n",
+             "release": "\nDecision: **release**, the candidate is a new model and not worse than the deployed one.\n"}[verdict]
     print(text)
+    if args.decision_file:
+        Path(args.decision_file).write_text(verdict + "\n")
     if args.report:
         Path(args.report).parent.mkdir(parents=True, exist_ok=True)
         Path(args.report).write_text(text)

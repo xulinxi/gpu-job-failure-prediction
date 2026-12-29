@@ -40,7 +40,15 @@ cp "$CANDIDATE/model.bin" "$CANDIDATE/metrics.json" model/
 cp "$CANDIDATE/api_cases.json" tests/fixtures/
 
 step "3/3 Tests with the new model"
-uv run --frozen pytest -q || { restore; exit 1; }
+# An automatic release (RELEASE_MODE=automatic, used by the workflow) leaves out the few tests
+# marked "documented": they pin numbers the README quotes for the committed model, which a new
+# model changes by design. Everything else runs, including the comparison of the service with
+# the candidate's own recorded predictions.
+if [ "${RELEASE_MODE:-manual}" = "automatic" ]; then
+  uv run --frozen pytest -q -m "not documented" || { restore; exit 1; }
+else
+  uv run --frozen pytest -q || { restore; exit 1; }
+fi
 
 cat <<'TEXT'
 
